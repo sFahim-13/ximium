@@ -368,6 +368,8 @@ func wingetErr(err error) error {
 	return err
 }
 
+func (a *App) npmPrefix() string { return scan.NpmPrefix(a.Sys) }
+
 // npm finds the npm program itself. Running it through node directly avoids
 // npm.cmd, which adds a layer that swallows signals and quoting.
 func (a *App) npm() (node, cli, version string, err error) {

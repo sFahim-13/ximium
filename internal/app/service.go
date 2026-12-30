@@ -62,7 +62,7 @@ func (a *App) wake() { nudge(a.poke) }
 // see it.
 func (a *App) pollLoop(ctx context.Context) {
 	for {
-		if a.watched.Load() > 0 || a.busyServices() {
+		if w := a.watched.Load(); w == 2 || w == 1 && !a.Minimised() || a.busyServices() {
 			a.look(ctx)
 		}
 		pause := 1500 * time.Millisecond

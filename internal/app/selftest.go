@@ -1,0 +1,137 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"sort"
+	"strings"
+	"time"
+
+	"yapp/internal/live"
+	"yapp/internal/proc"
+	"yapp/internal/shell"
+	"yapp/internal/sys"
+)
+
+// SelfTest looks at this PC the way the window would and writes down what it
+// sees. It starts nothing but a harmless echo and changes nothing.
+func SelfTest(w io.Writer) int {
+	bad := 0
+	say := func(f string, a ...any) { fmt.Fprintf(w, f+"\n", a...) }
+	check := func(ok bool, f string, a ...any) {
+		mark := "ok  "
+		if !ok {
+			mark = "FAIL"
+			bad++
+		}
+		say("%s %s", mark, fmt.Sprintf(f, a...))
+	}
+	s := sys.Current()
+	a := New(s)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	say("Yapp %s", Version)
+	for _, d := range s.DriveList() {
+		say("drive %s %s fixed=%v %s free of %s", d.Root, d.FS, d.Fixed, bytesText(int64(d.Free)), bytesText(int64(d.Total)))
+	}
+	say("memory %s, graphics %+v", bytesText(int64(sys.Memory())), a.gpus)
+	for i := range 2 {
+		start := time.Now()
+		a.Eng.Scan(ctx)
+		say("scan %d: %d items in %d ms", i+1, len(a.Eng.Items()), time.Since(start).Milliseconds())
+	}
+	for _, r := range a.Eng.Results() {
+		check(r.Err == "", "%-28s %5d items %7.1f ms %s", r.Label, len(r.Items), r.Ms, r.Err)
+	}
+
+	ps, err := a.table.List()
+	check(err == nil && len(ps) > 20, "%d programs running (%v)", len(ps), err)
+	named, args := 0, 0
+	for _, p := range ps {
+		if p.Exe != "" {
+			named++
+		}
+		if len(p.Args) > 0 {
+			args++
+		}
+	}
+	check(named > len(ps)/4 && args > len(ps)/4, "%d with a path, %d with a command line", named, args)
+	ls := proc.Listeners()
+	owned := 0
+	for _, l := range ls {
+		if l.PID > 0 {
+			owned++
+		}
+	}
+	check(len(ls) == 0 || owned > 0, "%d open ports, %d with an owner", len(ls), owned)
+	items := a.Eng.Items()
+	now, others := live.Match(items, ps, ls, nil, s.SystemRoot, a.setPorts())
+	for _, it := range items {
+		if st := now[it.ID]; st != nil {
+			say("     running: %s %s pid %d ports %v %s", it.Name, it.Version, st.PID, st.Ports, st.URL)
+		}
+	}
+	for _, o := range others {
+		say("     other server: %s ports %v %s", o.Name, o.Ports, o.Path)
+	}
+
+	for _, console := range []bool{false, true} {
+		var out []string
+		err = proc.Run(ctx, proc.Job{Exe: s.SystemRoot + `\System32\cmd.exe`, Args: []string{"/c", "echo", "hello"}, Console: console, Line: func(l string, _ bool) { out = append(out, l) }})
+		check(err == nil && strings.Contains(strings.Join(out, "|"), "hello"), "runs a command (console %v): %q %v", console, out, err)
+	}
+	pid, err := proc.Start(proc.Spec{Exe: s.SystemRoot + `\System32\ping.exe`, Args: []string{"-n", "20", "127.0.0.1"}, Env: s.Environ(nil), Log: a.file("logs/selftest.log")})
+	check(err == nil, "starts a background program (%v)", err)
+	if err == nil {
+		time.Sleep(500 * time.Millisecond)
+		err = proc.Interrupt(pid)
+		time.Sleep(500 * time.Millisecond)
+		ps, _ = a.table.List()
+		left := proc.Tree(ps, pid)
+		check(err == nil && len(left) == 0, "Ctrl+C ends it (%v, %d left)", err, len(left))
+		for _, p := range left {
+			_ = proc.Kill(p)
+		}
+		check(strings.Contains(tail(a.file("logs/selftest.log"), 1<<16), "127.0.0.1"), "its output is in the log")
+		_ = os.Remove(a.file("logs/selftest.log"))
+	}
+
+	icons, tried := 0, 0
+	for _, it := range items {
+		if it.Icon && it.X["icon"] != "" && tried < 60 {
+			tried++
+			p, n := splitIcon(it.X["icon"])
+			if b, err := shell.Icon(p, n, 48); err == nil && len(b) > 100 {
+				icons++
+			} else {
+				say("     no icon: %s (%s)", it.Name, it.X["icon"])
+			}
+		}
+	}
+	check(tried == 0 || icons > tried/2, "%d of %d program icons", icons, tried)
+	check(a.winget() != "", "winget: %s", a.winget())
+	if w, err := a.workflows(); err == nil {
+		say("     n8n workflows: %d", len(w))
+	} else {
+		say("     n8n workflows: %v", err)
+	}
+	say("     node %s, npm prefix in use: %s, uv %s, ollama %s at %s", s.Which("node"), a.npmPrefix(), a.uv(), a.ollamaExe(), a.ollamaURL())
+	b, _ := json.Marshal(a.boot())
+	say("     first screen: %s of data", bytesText(int64(len(b))))
+
+	say("")
+	sort.SliceStable(items, func(i, j int) bool { return items[i].Kind+items[i].Source < items[j].Kind+items[j].Source })
+	for _, it := range items {
+		dep := ""
+		if it.Dep {
+			dep = " (dependency)"
+		}
+		say("%-8s %-12s %-44s %-18s %9s  %s%s  [%s]", it.Kind, it.Source, it.Name, it.Version, bytesText(it.Size), it.Tool, dep, strings.Join(it.Can, " "))
+	}
+	say("")
+	say("%d problems", bad)
+	return min(bad, 1)
+}

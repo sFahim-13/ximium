@@ -140,6 +140,7 @@ func (a *App) Call(method, args string) (out any, err error) {
 		a.stopDrives()
 		return nil, nil
 	case "settings":
+		before := a.Theme()
 		s := a.change(func(s *Settings) {
 			keep := *s
 			if json.Unmarshal(p.Set, s) != nil {
@@ -152,6 +153,9 @@ func (a *App) Call(method, args string) (out any, err error) {
 				s.SkipUpdates = map[string]string{}
 			}
 		})
+		if s.Theme != before {
+			a.OnTheme(s.Theme)
+		}
 		a.wake()
 		return s, nil
 	case "folder.pick":

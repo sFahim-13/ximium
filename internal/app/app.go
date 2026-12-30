@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -58,6 +59,10 @@ type App struct {
 
 	// PickFolder shows the folder chooser of the host window.
 	PickFolder func(title, start string) string
+	// Minimised reports whether the window is out of sight.
+	Minimised func() bool
+	// OnTheme changes the colours of the window frame.
+	OnTheme func(theme string)
 
 	ctx context.Context
 
@@ -96,7 +101,7 @@ type App struct {
 func New(s *sys.System) *App {
 	a := &App{Sys: s, Eng: scan.New(s), Tasks: &tasks.Manager{}, Emit: func(string, any) {}, ctx: context.Background(),
 		pending: map[string]*pending{}, mine: map[string]started{}, poke: make(chan struct{}, 1), taskPoke: make(chan struct{}, 1), sizeKick: make(chan struct{}, 1), sizes: map[string]sizeEntry{},
-		PickFolder: func(string, string) string { return "" }}
+		PickFolder: func(string, string) string { return "" }, Minimised: func() bool { return false }, OnTheme: func(string) {}}
 	a.watched.Store(2)
 	a.set = defaults()
 	if b, err := os.ReadFile(a.file("settings.json")); err == nil {
@@ -183,6 +188,24 @@ func (a *App) settings() Settings {
 		s.SkipUpdates[k] = v
 	}
 	return s
+}
+
+// Theme returns system, light or dark.
+func (a *App) Theme() string { return a.settings().Theme }
+
+// Unfinished describes the tasks that closing Yapp would cut short.
+func (a *App) Unfinished() string {
+	var out []string
+	for _, t := range a.Tasks.List() {
+		if t.Active() {
+			verb := map[string]string{"install": "Installing", "update": "Updating", "uninstall": "Uninstalling", "pull": "Downloading", "delete": "Deleting", "backup": "Saving"}[t.Kind]
+			out = append(out, verb+" "+t.Title)
+		}
+	}
+	if len(out) > 3 {
+		out = append(out[:3], "and "+strconv.Itoa(len(out)-3)+" more")
+	}
+	return strings.Join(out, "\n")
 }
 
 // change edits the settings, saves them and tells the window.
