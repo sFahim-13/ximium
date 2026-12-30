@@ -159,8 +159,10 @@ func (a *App) Start(ctx context.Context) {
 // Yapp is open.
 func (a *App) daily(ctx context.Context) {
 	for {
-		if d := scan.LoadDrives(a.Sys); a.settings().Drives && d.Due() {
-			a.scanDrives(false, true)
+		if d := scan.LoadDrives(a.Sys); a.settings().Drives {
+			if due, late := d.Due(); late || due && !sys.OnBattery() {
+				a.scanDrives(false, !late)
+			}
 		}
 		if age := time.Since(time.Unix(a.updatesAt(), 0)); a.settings().Updates && (age > 24*time.Hour || age < -time.Hour) {
 			a.checkUpdates(ctx, true)

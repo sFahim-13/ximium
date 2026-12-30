@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestModelTitle(t *testing.T) {
@@ -62,6 +63,25 @@ func TestModelGroups(t *testing.T) {
 	}
 	if v := got["big"]; v.Size != 41 {
 		t.Errorf("split: %+v", v)
+	}
+}
+
+func TestDue(t *testing.T) {
+	ago := func(h int) int64 { return time.Now().Add(-time.Duration(h) * time.Hour).Unix() }
+	for _, c := range []struct {
+		d         DriveScan
+		due, late bool
+	}{
+		{DriveScan{}, true, true},
+		{DriveScan{At: ago(2), Rules: driveRules}, false, false},
+		{DriveScan{At: ago(2), Rules: driveRules - 1}, true, false},
+		{DriveScan{At: ago(30), Rules: driveRules}, true, false},
+		{DriveScan{At: ago(80), Rules: driveRules}, true, true},
+		{DriveScan{At: ago(-30), Rules: driveRules}, true, false},
+	} {
+		if due, late := c.d.Due(); due != c.due || late != c.late {
+			t.Errorf("%+v: due %v, late %v", c.d, due, late)
+		}
 	}
 }
 

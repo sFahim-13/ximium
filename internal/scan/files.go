@@ -29,10 +29,12 @@ type DriveScan struct {
 // before, so that the first start after an update looks again.
 const driveRules = 2
 
-// Due reports whether it is time for the next search.
-func (d *DriveScan) Due() bool {
+// Due reports whether it is time for the next search. A late one has nobody's
+// patience left: it is the first, or the last few were cut short.
+func (d *DriveScan) Due() (due, late bool) {
 	age := time.Since(time.Unix(d.At, 0))
-	return d.Rules != driveRules || age > 24*time.Hour || age < -time.Hour // the clock was wrong
+	late = age > 72*time.Hour
+	return late || d.Rules != driveRules || age > 24*time.Hour || age < -time.Hour /* the clock was wrong */, late
 }
 
 func driveFile(s *sys.System) string { return filepath.Join(s.DataDir, "drives.json") }
