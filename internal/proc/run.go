@@ -143,3 +143,14 @@ func copyThen(w io.Writer, r io.ReadCloser, ended <-chan struct{}) {
 }
 
 var errNoConsole = errors.New("no console")
+
+// Plain removes colour codes and other control characters from saved output.
+func Plain(s string) string {
+	s = reAnsi.ReplaceAllString(s, "")
+	return strings.Map(func(r rune) rune {
+		if r < ' ' && r != '\n' && r != '\t' || r == 0x7f {
+			return -1
+		}
+		return r
+	}, s)
+}

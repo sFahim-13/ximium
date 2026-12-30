@@ -39,7 +39,7 @@ func scanRuntimes(_ context.Context, s *sys.System) ([]Item, error) {
 		}
 		seen[strings.ToLower(real)] = true
 		if v == "" {
-			v = first(strings.TrimPrefix(fileVersion(real), "v"), reDigits.FindString(filepath.Base(filepath.Dir(real))))
+			v = first(strings.TrimPrefix(FileVersion(real), "v"), reDigits.FindString(filepath.Base(filepath.Dir(real))))
 		}
 		if source == "standalone" && registered(isNode, v) {
 			return
@@ -147,7 +147,7 @@ func scanRuntimes(_ context.Context, s *sys.System) ([]Item, error) {
 		if skip {
 			continue
 		}
-		it := add("path:"+x.cmd, x.name, fileVersion(p), "standalone", x.brand, p)
+		it := add("path:"+x.cmd, x.name, FileVersion(p), "standalone", x.brand, p)
 		it.Size, it.Web, it.Tags = fileSize(p), x.web, x.words
 		if t := catalog.Get(x.cmd); t != nil && t.Kind == catalog.Runtime {
 			it.use(t)

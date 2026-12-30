@@ -23,25 +23,10 @@ func All() []*Source {
 			return out
 		}},
 		{ID: "pytools", Label: "uv and pipx tools", Scan: scanPyTools, Watch: func(s *sys.System) []string { return append(pipxDirs(s), uvToolDir(s)) }},
-		{ID: "ollama", Label: "Ollama models", Scan: scanOllama, Watch: func(s *sys.System) []string {
-			man := filepath.Join(OllamaModels(s), "manifests")
-			lib := filepath.Join(man, "registry.ollama.ai", "library")
-			out := []string{man, lib}
-			for _, d := range subdirs(lib) {
-				out = append(out, filepath.Join(lib, d))
-			}
-			return out
+		{ID: "ollama", Label: "Ollama models", Scan: scanOllama, Tree: true, Watch: func(s *sys.System) []string {
+			return []string{filepath.Join(OllamaModels(s), "manifests")}
 		}},
-		{ID: "lmstudio", Label: "LM Studio models", Scan: scanLMStudio, Watch: func(s *sys.System) []string {
-			var out []string
-			for _, d := range LMStudioModels(s) {
-				out = append(out, d)
-				for _, p := range subdirs(d) {
-					out = append(out, filepath.Join(d, p))
-				}
-			}
-			return out
-		}},
+		{ID: "lmstudio", Label: "LM Studio models", Scan: scanLMStudio, Tree: true, Watch: LMStudioModels},
 		{ID: "hf", Label: "Hugging Face cache", Scan: scanHF, Watch: func(s *sys.System) []string { return []string{HFCache(s)} }},
 		{ID: "commands", Label: "Standalone tools", Scan: scanCommands, Watch: func(s *sys.System) []string { return []string{filepath.Join(s.Home, ".local", "bin")} }},
 		{ID: "extensions", Label: "Editor extensions", Scan: scanExtensions, Watch: func(s *sys.System) []string {
@@ -151,11 +136,10 @@ func abilities(it *Item) []string {
 			add("terminal")
 		}
 		add("reveal")
-	case "cargo", "go", "scoop", "choco", "dotnet":
-		if it.Source != "go" {
-			add("uninstall")
-		}
-		add("update", "reveal")
+	case "cargo":
+		add("uninstall", "reveal")
+	case "scoop", "dotnet":
+		add("update", "uninstall", "reveal")
 	case "wsl":
 		add("terminal", "stop", "reveal")
 	case "python.org", "uv-python", "pyenv":

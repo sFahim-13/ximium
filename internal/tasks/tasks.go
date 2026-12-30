@@ -35,9 +35,18 @@ type Task struct {
 	Step     string  `json:"step,omitempty"`
 	Progress float64 `json:"progress"` // 0 to 1, or -1 when not known
 	Err      string  `json:"err,omitempty"`
+	Note     string  `json:"note,omitempty"` // something worth knowing although it worked
+	Fix      *Fix    `json:"fix,omitempty"`
 	Added    int64   `json:"added"`
 	Started  int64   `json:"started,omitempty"`
 	Ended    int64   `json:"ended,omitempty"`
+}
+
+// Fix is a button that does something about the note.
+type Fix struct {
+	Label  string         `json:"label"`
+	Method string         `json:"method"`
+	Args   map[string]any `json:"args"`
 }
 
 // Spec describes a task to add.
@@ -295,6 +304,11 @@ func (r *Run) Progress(f float64) {
 
 // Item links the task to an item once it is known.
 func (r *Run) Item(id string) { r.change(true, func(t *Task) { t.Item = id }) }
+
+// Note leaves a remark on the finished task, with a button if there is one.
+func (r *Run) Note(text string, fix *Fix) {
+	r.change(true, func(t *Task) { t.Note, t.Fix = text, fix })
+}
 
 // Line adds to the log.
 func (r *Run) Line(s string) { r.add(s, false) }

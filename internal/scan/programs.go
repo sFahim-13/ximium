@@ -347,3 +347,14 @@ func storeLogo(root string, names ...string) string {
 	}
 	return ""
 }
+
+// Registered reports whether a program is still in Apps & features.
+func Registered(s *sys.System, it *Item) bool {
+	name := it.X["regname"]
+	for _, e := range readUninstall(s) {
+		if name != "" && e.name == name || name == "" && e.uninstall != "" && e.uninstall == it.X["uninstall"] {
+			return true
+		}
+	}
+	return false
+}

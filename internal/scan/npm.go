@@ -64,23 +64,46 @@ func (p *packageJSON) bins() map[string]string {
 	return nil
 }
 
-// NpmPrefix returns the folder npm installs global packages under.
+// NpmPrefix returns the folder npm installs global packages under, going by
+// the same places in the same order as npm itself.
 func NpmPrefix(s *sys.System) string {
 	if p := s.Env("NPM_CONFIG_PREFIX"); p != "" {
+		return filepath.Clean(p)
+	}
+	if p := npmrcPrefix(s, filepath.Join(s.Home, ".npmrc")); p != "" {
 		return p
 	}
-	for _, line := range strings.Split(string(readSmall(filepath.Join(s.Home, ".npmrc"), 1<<20)), "\n") {
-		k, v, ok := strings.Cut(line, "=")
-		if ok && strings.TrimSpace(k) == "prefix" {
-			v = strings.Trim(strings.TrimSpace(v), `"'`)
-			v = strings.ReplaceAll(v, "${APPDATA}", s.Roaming)
-			v = strings.ReplaceAll(v, "${USERPROFILE}", s.Home)
-			if v != "" {
-				return filepath.Clean(v)
+	usual := filepath.Join(s.Roaming, "npm")
+	if node := s.Which("node"); node != "" {
+		// The Node.js installer points npm at the usual folder. Copies from a
+		// version manager say nothing, and npm then uses its own folder.
+		dir := filepath.Dir(node)
+		if npm := filepath.Join(dir, "node_modules", "npm"); sys.IsDir(npm) {
+			if p := npmrcPrefix(s, filepath.Join(npm, "npmrc")); p != "" {
+				return p
 			}
+			return dir
 		}
 	}
-	return filepath.Join(s.Roaming, "npm")
+	return usual
+}
+
+func npmrcPrefix(s *sys.System, file string) string {
+	for _, line := range strings.Split(string(readSmall(file, 1<<20)), "\n") {
+		k, v, ok := strings.Cut(line, "=")
+		if !ok || strings.TrimSpace(k) != "prefix" {
+			continue
+		}
+		v = strings.Trim(strings.TrimSpace(v), `"'`)
+		v = strings.NewReplacer("${APPDATA}", s.Roaming, "${LOCALAPPDATA}", s.Local, "${USERPROFILE}", s.Home, "${HOME}", s.Home).Replace(v)
+		if strings.HasPrefix(v, "~") {
+			v = s.Home + v[1:]
+		}
+		if v != "" {
+			return filepath.Clean(filepath.FromSlash(v))
+		}
+	}
+	return ""
 }
 
 func npmRoots(s *sys.System) []npmRoot {

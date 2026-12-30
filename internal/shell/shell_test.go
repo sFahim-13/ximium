@@ -1,0 +1,27 @@
+package shell
+
+import "testing"
+
+func TestSplitCommand(t *testing.T) {
+	on := map[string]bool{`C:\Program Files\Foo Bar\un.exe`: true, `C:\a\b`: true, `C:\a b`: true}
+	ex := func(p string) bool { return on[p] }
+	for in, want := range map[string][2]string{
+		`"C:\Program Files\X\unins000.exe" /SILENT`: {`C:\Program Files\X\unins000.exe`, `/SILENT`},
+		`"C:\X\u.exe"`:                          {`C:\X\u.exe`, ``},
+		`C:\Program Files\Foo Bar\un.exe /S /x`: {`C:\Program Files\Foo Bar\un.exe`, `/S /x`},
+		`C:\Program Files\Foo Bar\un.exe`:       {`C:\Program Files\Foo Bar\un.exe`, ``},
+		`MsiExec.exe /X{A-B}`:                   {`MsiExec.exe`, `/X{A-B}`},
+		`rundll32 foo.dll,Bar`:                  {`rundll32`, `foo.dll,Bar`},
+		`"C:\X\Update.exe" --uninstall -s`:      {`C:\X\Update.exe`, `--uninstall -s`},
+	} {
+		if e, a := SplitCommand(in, ex); e != want[0] || a != want[1] {
+			t.Errorf("%s: %q %q", in, e, a)
+		}
+	}
+}
+
+func TestCommandLine(t *testing.T) {
+	if got := CommandLine([]string{`C:\a b\x.bat`, "run", "qwen3:8b"}); got != `"C:\a b\x.bat" run qwen3:8b` {
+		t.Error(got)
+	}
+}

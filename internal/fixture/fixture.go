@@ -239,6 +239,7 @@ func (d *disk) programs() {
 func (d *disk) node() {
 	d.exe("Program Files/nodejs/node.exe", "24.18.0")
 	d.json("Program Files/nodejs/node_modules/npm/package.json", map[string]any{"name": "npm", "version": "11.21.3", "description": "a package manager for JavaScript"})
+	d.text("Program Files/nodejs/node_modules/npm/npmrc", "prefix=${APPDATA}/npm\n")
 	d.json("Program Files/nodejs/node_modules/corepack/package.json", map[string]any{"name": "corepack", "version": "0.34.2", "description": "Zero-runtime-dependency package acting as bridge"})
 	n := d.npm
 	n("n8n", "2.48.3", "n8n Workflow Automation Tool", "https://n8n.io", "n8n")

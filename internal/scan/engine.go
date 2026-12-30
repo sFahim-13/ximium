@@ -62,6 +62,7 @@ type Source struct {
 	Slow  bool // looks through whole drives; runs after the others
 	Scan  func(ctx context.Context, s *sys.System) ([]Item, error)
 	Watch func(s *sys.System) []string // folders whose changes should trigger a rescan
+	Tree  bool                         // watch everything below them too
 }
 
 // Result is the outcome of the latest run of a source.
@@ -79,6 +80,7 @@ type Result struct {
 type Engine struct {
 	Sys     *sys.System
 	Sources []*Source
+	Prepare func([]Item) // fills in remembered details before anyone sees the items
 	OnDone  func(Result)
 
 	mu      sync.RWMutex
@@ -128,6 +130,9 @@ func (e *Engine) run(ctx context.Context, src *Source) {
 		items, err := safeScan(ctx, src, e.Sys)
 		if items == nil {
 			items = []Item{}
+		}
+		if e.Prepare != nil {
+			e.Prepare(items)
 		}
 		r := &Result{ID: src.ID, Label: src.Label, Items: items, At: time.Now().Unix(),
 			Ms: float64(time.Since(start).Microseconds()) / 1000}
@@ -220,14 +225,21 @@ func (e *Engine) Find(id string) (Item, bool) {
 }
 
 // SetSize records a size worked out after the scan.
-func (e *Engine) SetSize(id string, size int64) {
+func (e *Engine) SetSize(id string, size int64) { e.edit(id, func(it *Item) { it.Size = size }) }
+
+// SetVersion records a version the program itself reported.
+func (e *Engine) SetVersion(id, v string) { e.edit(id, func(it *Item) { it.Version = v }) }
+
+// edit changes one item in a copy, because earlier results may still be on
+// their way to the window.
+func (e *Engine) edit(id string, f func(*Item)) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	for _, r := range e.results {
 		for i := range r.Items {
 			if r.Items[i].ID == id {
 				items := append([]Item(nil), r.Items...)
-				items[i].Size = size
+				f(&items[i])
 				r.Items = items
 				return
 			}

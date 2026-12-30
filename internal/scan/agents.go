@@ -57,7 +57,7 @@ func scanCommands(_ context.Context, s *sys.System) ([]Item, error) {
 		}
 		it := Item{ID: "cmd:" + t.ID, Name: t.Name, Source: "standalone", Path: p, When: modTime(p), Size: fileSize(p)}
 		it.use(t)
-		it.Version = fileVersion(p)
+		it.Version = FileVersion(p)
 		it.x("probe", "--version")
 		if t.ID == "claude-code" {
 			vd := filepath.Join(s.Home, ".local", "share", "claude", "versions")

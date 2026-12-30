@@ -8,8 +8,8 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// fileVersion reads the version resource of a program.
-func fileVersion(path string) string {
+// FileVersion reads the version resource of a program.
+func FileVersion(path string) string {
 	n, err := windows.GetFileVersionInfoSize(path, nil)
 	if err != nil || n == 0 || n > 16<<20 {
 		return ""

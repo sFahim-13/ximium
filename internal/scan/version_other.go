@@ -5,7 +5,7 @@ package scan
 import "strings"
 
 // Tests put the version in a file next to the program.
-func fileVersion(path string) string {
+func FileVersion(path string) string {
 	return strings.TrimSpace(string(readSmall(path+".version", 100)))
 }
 

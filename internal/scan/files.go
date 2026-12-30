@@ -43,13 +43,18 @@ func SaveDrives(s *sys.System, d DriveScan) error {
 
 // WalkDrives looks through every fixed drive without admin rights.
 func WalkDrives(ctx context.Context, s *sys.System) DriveScan {
-	start := time.Now()
 	var roots []string
 	for _, d := range s.DriveList() {
 		if d.Fixed {
 			roots = append(roots, d.Root)
 		}
 	}
+	return WalkRoot(ctx, s, roots...)
+}
+
+// WalkRoot looks through some folders or drives.
+func WalkRoot(ctx context.Context, s *sys.System, roots ...string) DriveScan {
+	start := time.Now()
 	var st walk.Stats
 	hits := walk.Walk(ctx, roots, knownStores(s), &st)
 	return DriveScan{Hits: hits, Files: st.Files.Load(), Dirs: st.Dirs.Load(), Ms: time.Since(start).Milliseconds(), At: time.Now().Unix()}
