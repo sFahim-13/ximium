@@ -34,6 +34,8 @@ VIAddVersionKey "LegalCopyright" ""
 !define MUI_UNICON "yapp.ico"
 !define MUI_INSTFILESPAGE_FINISHHEADER_TEXT "Yapp is installed"
 !define MUI_INSTFILESPAGE_FINISHHEADER_SUBTEXT "Opening it now."
+!define MUI_PAGE_HEADER_TEXT "Installing Yapp"
+!define MUI_PAGE_HEADER_SUBTEXT "It opens by itself in a moment."
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_PAGE_HEADER_TEXT "Remove Yapp"
 !define MUI_PAGE_HEADER_SUBTEXT "Your AI tools and models stay where they are."
@@ -86,6 +88,7 @@ Function .onInit
 FunctionEnd
 
 Section
+  SetDetailsPrint none
   SetShellVarContext current
   Call CloseYapp
   SetOutPath "$INSTDIR"
@@ -121,6 +124,7 @@ Function .onInstSuccess
 FunctionEnd
 
 Section Uninstall
+  SetDetailsPrint none
   SetShellVarContext current
   Call un.CloseYapp
   Delete "$INSTDIR\Yapp.exe"

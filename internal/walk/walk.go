@@ -196,12 +196,12 @@ func Walk(ctx context.Context, roots, exclude []string, st *Stats) []Hit {
 			}
 		}
 	}
-	n := min(max(4, runtime.NumCPU()*2), 32)
+	n := min(max(4, runtime.NumCPU()), 16)
 	busy = n
 	var wg sync.WaitGroup
 	for range n {
 		wg.Add(1)
-		go func() { defer wg.Done(); work() }()
+		go func() { defer wg.Done(); quietly(); work() }()
 	}
 	wg.Wait()
 	return hits
