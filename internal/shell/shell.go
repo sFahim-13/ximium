@@ -4,6 +4,7 @@ package shell
 
 import (
 	"debug/pe"
+	"slices"
 	"strings"
 )
 
@@ -33,20 +34,26 @@ func prompt(note string, cmd []string) string {
 	return line
 }
 
-// Console reports whether a program needs a terminal to be seen.
+// Console reports whether a program shows itself in a terminal only. Some with
+// windows of their own are marked as console programs too, Blender for one.
 func Console(exe string) bool {
 	f, err := pe.Open(exe)
 	if err != nil {
 		return false
 	}
 	defer f.Close()
+	var kind uint16
 	switch h := f.OptionalHeader.(type) {
 	case *pe.OptionalHeader64:
-		return h.Subsystem == pe.IMAGE_SUBSYSTEM_WINDOWS_CUI
+		kind = h.Subsystem
 	case *pe.OptionalHeader32:
-		return h.Subsystem == pe.IMAGE_SUBSYSTEM_WINDOWS_CUI
+		kind = h.Subsystem
 	}
-	return false
+	if kind != pe.IMAGE_SUBSYSTEM_WINDOWS_CUI {
+		return false
+	}
+	uses, _ := f.ImportedSymbols()
+	return !slices.ContainsFunc(uses, func(s string) bool { return strings.HasPrefix(s, "CreateWindowEx") })
 }
 
 // SplitCommand separates a registry command such as
