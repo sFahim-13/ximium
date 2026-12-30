@@ -129,3 +129,12 @@ func Current() *System { return Fake(os.Getenv("YAPP_ROOT")) }
 
 func (s *System) RefreshEnv()    {}
 func (s *System) RefreshDrives() {}
+
+// Real returns where a file or folder is once every link on the way to it is
+// followed.
+func Real(p string) string {
+	if real, err := filepath.EvalSymlinks(p); err == nil {
+		return real
+	}
+	return p
+}

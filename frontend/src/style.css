@@ -205,7 +205,11 @@ main { grid-area: main; display: flex; flex-direction: column; min-width: 0; min
 .n .cut, .n .end { white-space: pre; }
 .n .end { flex: none; }
 .name .b { flex: 1 100 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--faint); font-size: 12px; margin-left: 4px; }
+.name .in { display: flex; }
+.name .in > * { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+.name .in > :first-child { flex-shrink: 1000; min-width: 2.2em; }
 .tight .name .b { display: none; }
+.name .twice { flex: none; color: var(--hot-text); font-size: 12px; margin-left: 2px; }
 .cell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--soft); }
 .cell.right { text-align: right; }
 .cell.acts { display: flex; justify-content: flex-end; gap: 6px; overflow: visible; }
@@ -276,6 +280,8 @@ dd { overflow-wrap: anywhere; }
 .entry.press { margin: 0 -6px; padding: 0 6px; width: calc(100% + 12px); border-radius: 4px; }
 .entry.press:hover:not(:disabled) { background: var(--press); }
 .entry.tall { min-height: 40px; }
+.entry.place { padding-block: 5px; text-align: left; line-height: 17px; font-size: 12px; color: var(--soft); overflow-wrap: anywhere; }
+.entry.place strong { color: var(--ink); }
 .entry.tall .grow { color: var(--soft); }
 .entry.tall strong { color: var(--ink); margin-right: 3px; }
 .entry .grow > .dim { display: block; font-size: 12px; line-height: 16px; }

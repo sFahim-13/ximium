@@ -88,6 +88,9 @@ type App struct {
 	sizeMu sync.Mutex
 	sizes  map[string]sizeEntry
 
+	copyMu sync.Mutex
+	copies copyFile
+
 	driveMu   sync.Mutex
 	driveStop context.CancelFunc // nil when no search is running
 	driveIdle bool
@@ -113,6 +116,7 @@ func New(s *sys.System) *App {
 		a.set.SkipUpdates = map[string]string{}
 	}
 	a.loadSizes()
+	a.loadCopies()
 	a.loadUpdates()
 	a.loadStarted()
 	a.Eng.Load(a.file("list.json"))

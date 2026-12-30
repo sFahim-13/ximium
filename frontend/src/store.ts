@@ -2,7 +2,7 @@
 // source, all running programs, one task); the rest is worked out from them.
 import { batch, computed, effect, signal } from '@preact/signals'
 import { call, listen } from './api'
-import { collate, compareVersions, plural } from './format'
+import { collate, compareVersions, plural, size } from './format'
 import { type Entry, entry, inName, score, scoreModel, scoreTool, split } from './search'
 import type {
   Boot, Drives, Gpu, Hit, Item, Kind, Live, Model, Notice, Other, Patch, Result, Settings, State, Task, Tool, Update, Updates, Via,
@@ -38,13 +38,14 @@ export const tasks = signal<Task[]>([])
 export const updates = signal<Updates>({ at: 0, busy: false, items: {} })
 export const drives = signal<Drives>({ busy: false, files: 0, ms: 0, at: 0, table: false, list: [] })
 export const settings = signal<Settings>({ holdGpu: true, theme: 'system', updates: true, drives: true, showDeps: false, folder: '', skipUpdates: {} })
+export const copies = signal<string[][]>([]) // sets of items that hold the same model
 export const rescanning = signal(false)
 
 // ---------------------------------------------------------------- the window
 
 export const view = signal<View>('all')
 export const query = signal('')
-export const from = signal('') // only this source, '' for all
+export const from = signal('') // only this source, 'copies' for models stored twice, '' for all
 export const shelf = signal<'tools' | 'models'>('tools') // Install, while not searching
 export const found = signal<'' | 'tools' | 'models' | Via>('') // Install, while searching
 const picks = signal<Partial<Record<View, string>>>({})
@@ -104,6 +105,27 @@ export const installed = computed(() => {
   return m
 })
 
+/** The other items with the same model, by item. */
+const twins = computed(() => {
+  const m = new Map<string, Item[]>()
+  for (const set of copies.value) {
+    const list = set.map((id) => byId.value.get(id)).filter((i): i is Item => !!i)
+    if (list.length > 1) for (const i of list) m.set(i.id, list.filter((o) => o !== i))
+  }
+  return m
+})
+export const copiesOf = (id: string): Item[] => twins.value.get(id) ?? []
+
+/** What the models that are stored more than once take beyond one of each. */
+const spare = computed(() => {
+  let n = 0
+  for (const set of copies.value) {
+    const sizes = set.map((id) => byId.value.get(id)?.size ?? 0)
+    n += sizes.reduce((a, b) => a + b, 0) - Math.max(0, ...sizes)
+  }
+  return n
+})
+
 export const stateOf = (id: string): State | undefined => live.value.items[id]
 
 export const updateOf = (id: string): Update | undefined => {
@@ -121,7 +143,7 @@ const names: Record<string, string> = {
   conda: 'conda', ollama: 'Ollama', lmstudio: 'LM Studio', huggingface: 'Hugging Face', file: 'File', venv: 'Environment', folder: 'Folder',
   extension: 'Extension', mcp: 'MCP server', standalone: 'Standalone', cargo: 'Cargo', go: 'Go', scoop: 'Scoop', choco: 'Chocolatey',
   dotnet: '.NET tool', wsl: 'WSL', 'python.org': 'python.org', 'uv-python': 'uv', pyenv: 'pyenv', nvm: 'nvm', fnm: 'fnm', rustup: 'rustup',
-  container: 'Container', image: 'Docker image',
+  container: 'Container', image: 'Docker image', copies: 'Copies',
 }
 export const sourceName = (s: string) => names[s] ?? s
 
@@ -231,7 +253,14 @@ export const origins = computed(() => {
   const add = (s: string) => n.set(s, (n.get(s) ?? 0) + 1)
   if (v === 'updates') for (const i of updatable.value.now) add(i.source)
   else if (v !== 'running' && v !== 'install' && v !== 'activity') for (const m of matches.value) if (v === 'all' || m.item.kind === v) add(m.item.source)
-  return [...n].sort((a, b) => b[1] - a[1] || collate(sourceName(a[0]), sourceName(b[0])))
+  const list = [...n].sort((a, b) => b[1] - a[1] || collate(sourceName(a[0]), sourceName(b[0])))
+  const twice = v === 'model' ? matches.value.filter((m) => twins.value.has(m.item.id)).length : 0
+  if (twice) list.push(['copies', twice])
+  return list
+})
+// A filter that has nothing left to show lets go.
+effect(() => {
+  if (ready.value && from.value && !words.value.length && !origins.value.some(([s]) => s === from.value)) from.value = ''
 })
 
 // ---------------------------------------------------------------- sorting
@@ -300,13 +329,15 @@ function arrange(rows: Row[], s: { key: string; down: boolean }): Row[] {
 const listRows = computed<Row[]>(() => {
   const v = view.value
   if (v === 'running') return arrange(running.value, sort.value)
-  const list = matches.value.filter((m) => (v === 'all' || m.item.kind === v) && (!from.value || m.item.source === from.value))
+  const only = from.value
+  const list = matches.value.filter((m) => (v === 'all' || m.item.kind === v) && (!only || (only === 'copies' ? twins.value.has(m.item.id) : m.item.source === only)))
   let rows: Row[]
   if (!sorted.value) {
     list.sort((a, b) => a.s - b.s || collate(a.item.name, b.item.name))
     rows = list.map((m) => ({ t: 'item', id: m.item.id, item: m.item }))
   } else rows = arrange(list.map((m) => ({ t: 'item', id: m.item.id, item: m.item })), sort.value)
-  if (!words.value.length || from.value) return rows
+  if (only === 'copies' && rows.length) rows.unshift({ t: 'text', id: 'text:copies', label: `Extra copies take ${size(spare.value)}. Delete only those that no program needs any more.` })
+  if (!words.value.length || only) return rows
   if (!rows.length && v !== 'all' && matches.value.length)
     rows.push({ t: 'more', id: 'more:all', label: `${plural(matches.value.length, 'match', 'matches')} elsewhere on this PC`, go: () => go('all') })
   return [...rows, ...offers.value]
@@ -452,6 +483,9 @@ export const chosen = computed<Row | undefined>(() => rowById.value.get(picked.v
 export function pick(id: string) {
   if (picks.value[view.value] !== id) picks.value = { ...picks.value, [view.value]: id }
 }
+
+/** Chooses an item here, or in the full list when it is not in this one. */
+export const show = (id: string) => (rowById.value.has(id) ? pick(id) : reveal(id))
 
 export function step(by: number) {
   const list = rows.value
@@ -604,6 +638,7 @@ function apply(name: string, data: any) {
     case 'updates': updates.value = data; break
     case 'drives': drives.value = { ...drives.value, ...data }; break
     case 'settings': settings.value = data; break
+    case 'copies': copies.value = data; break
     case 'notice': tell(data); break
     case 'patch': patch(data); break
   }
@@ -622,6 +657,7 @@ export async function start() {
       updates.value = b.updates
       drives.value = b.drives
       settings.value = b.settings
+      copies.value = b.copies ?? []
       ready.value = true
       for (const [n, d] of early) apply(n, d)
     })

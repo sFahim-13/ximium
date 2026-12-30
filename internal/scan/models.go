@@ -52,11 +52,10 @@ func scanOllama(_ context.Context, s *sys.System) ([]Item, error) {
 	root := OllamaModels(s)
 	man := filepath.Join(root, "manifests")
 	var files []string
-	_ = filepath.WalkDir(man, func(p string, d fs.DirEntry, err error) error {
-		if err == nil && !d.IsDir() && !strings.HasPrefix(d.Name(), ".") {
+	FilesIn(man, func(p string, d fs.DirEntry) {
+		if !strings.HasPrefix(d.Name(), ".") {
 			files = append(files, p)
 		}
-		return nil
 	})
 	return gather(files, func(p string) []Item {
 		rel, err := filepath.Rel(man, p)
@@ -171,14 +170,13 @@ func scanLMStudio(_ context.Context, s *sys.System) ([]Item, error) {
 	var out []Item
 	for _, root := range LMStudioModels(s) {
 		var files []modelPath
-		_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-			if err != nil || d.IsDir() || !isModelExt(p) {
-				return nil
+		FilesIn(root, func(p string, _ fs.DirEntry) {
+			if !isModelExt(p) {
+				return
 			}
-			if fi, err := d.Info(); err == nil {
-				files = append(files, modelPath{p, fi.Size(), fi.ModTime().Unix()})
+			if st, err := os.Stat(p); err == nil && !st.IsDir() { // a link to a file counts as the file
+				files = append(files, modelPath{p, st.Size(), st.ModTime().Unix()})
 			}
-			return nil
 		})
 		for _, it := range modelItems(files, "lmstudio") {
 			rel, _ := filepath.Rel(root, it.Path)
@@ -210,6 +208,8 @@ type modelGroup struct {
 	of    int
 	size  int64
 	paths []string
+
+	series bool // many small files that only count together
 }
 
 // modelItems turns model files into items, joining the parts of split models.
@@ -234,7 +234,7 @@ func modelItems(files []modelPath, source string) []Item {
 				_, g.title, _ = strings.Cut(repo, "/")
 				key, g.dir, g.repo, g.title, g.of = dir, dir, repo, first(g.title, repo), 0
 			} else if t := series[f.path]; t.key != "" {
-				key, g.title, g.of = t.key, t.title, 0
+				key, g.title, g.of, g.series = t.key, t.title, 0, true
 			}
 		}
 		have := groups[key]
@@ -288,6 +288,9 @@ func modelItems(files []modelPath, source string) []Item {
 		}
 		if g.dir != "" {
 			g.paths = []string{g.dir}
+		}
+		if !g.series {
+			it.x("weights", g.main.path)
 		}
 		b, _ := json.Marshal(g.paths)
 		it.x("files", string(b))
@@ -467,10 +470,7 @@ func scanHF(_ context.Context, s *sys.System) ([]Item, error) {
 		exts := map[string]bool{}
 		var weights string
 		var wsize int64
-		_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-			if err != nil || d.IsDir() {
-				return nil
-			}
+		FilesIn(dir, func(p string, d fs.DirEntry) {
 			ext := strings.ToLower(filepath.Ext(p))
 			if isModelExt(p) || ext == ".bin" || ext == ".parquet" {
 				exts[ext] = true
@@ -479,7 +479,7 @@ func scanHF(_ context.Context, s *sys.System) ([]Item, error) {
 				if isModelExt(p) && weights == "" {
 					weights = p
 				}
-				return nil
+				return
 			}
 			if fi, err := d.Info(); err == nil {
 				it.Size += fi.Size()
@@ -488,7 +488,6 @@ func scanHF(_ context.Context, s *sys.System) ([]Item, error) {
 					weights, wsize = p, fi.Size()
 				}
 			}
-			return nil
 		})
 		if it.Size < 64<<10 {
 			return nil // only a reference, nothing downloaded
@@ -516,6 +515,7 @@ func scanHF(_ context.Context, s *sys.System) ([]Item, error) {
 		it.fact("Files", joinSome(fs, 5))
 		it.Tags += " " + repo
 		it.x("dir", dir)
+		it.x("weights", weights)
 		return []Item{it}
 	}), nil
 }

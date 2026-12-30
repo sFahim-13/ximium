@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -118,6 +119,18 @@ func subdirs(dir string) []string {
 	return out
 }
 
+// FilesIn calls fn for every file below dir, also when dir itself is a link:
+// people move their models to another drive and leave one behind. It is the
+// separator at the end that makes the system follow that link.
+func FilesIn(dir string, fn func(p string, d fs.DirEntry)) {
+	_ = filepath.WalkDir(dir+string(filepath.Separator), func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			fn(p, d)
+		}
+		return nil
+	})
+}
+
 // uniqueDirs drops folders that do not exist or lead to the same place.
 func uniqueDirs(dirs []string) []string {
 	seen := map[string]bool{}
@@ -126,11 +139,10 @@ func uniqueDirs(dirs []string) []string {
 		if d == "" {
 			continue
 		}
-		real, err := filepath.EvalSymlinks(d)
-		if err != nil || !sys.IsDir(real) {
+		if !sys.IsDir(d) {
 			continue
 		}
-		k := strings.ToLower(filepath.Clean(real))
+		k := strings.ToLower(filepath.Clean(sys.Real(d)))
 		if seen[k] {
 			continue
 		}

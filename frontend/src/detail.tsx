@@ -12,7 +12,7 @@ import { ago, count, cpu, day, exactly, plural, size, span } from './format'
 import { BrandIcon, Glyph, ItemIcon, SourceIcon } from './icons'
 import { haveModel, methodName, pulling, StateText, TaskIcon, taskLine, taskTitle } from './list'
 import {
-  active, busyTasks, byId, chosen, drives, facts, go, installed, items, live, pick, reveal, settings, sourceName, stateOf, taskFor, taskForTool,
+  active, busyTasks, byId, chosen, copiesOf, drives, facts, go, installed, items, live, pick, reveal, settings, show, sourceName, stateOf, taskFor, taskForTool,
   updateCount, updateOf, updates, view,
 } from './store'
 import type { Hit, Item, Model, Other, Quant, State, Task, Tool, Workflow } from './types'
@@ -210,9 +210,23 @@ function ItemDetail({ i }: { i: Item }) {
         {i.facts?.some((f) => f[0] === 'Build') && i.source === 'pip' && <p class="hint">A special build that PyPI does not have. Yapp leaves updating it to you.</p>}
         {tool?.note && i.kind === 'service' && !st && <p class="hint">{tool.note}</p>}
       </Section>
+      <Copies list={copiesOf(i.id)} />
       {(st || i.can?.includes('start')) && i.kind === 'service' && i.source !== 'wsl' && <ServiceLog id={i.id} st={st} />}
       <MoreActions list={list} />
     </>
+  )
+}
+
+function Copies({ list }: { list: Item[] }) {
+  if (!list.length) return null
+  return (
+    <Section title={list.length > 1 ? `The same model in ${list.length} other places` : 'The same model in another place'}>
+      {list.map((o) => (
+        <button key={o.id} type="button" class="entry press place" title="Go to this copy" onClick={() => show(o.id)}>
+          <span class="grow">{o.source !== 'file' && <strong>{sourceName(o.source)}</strong>} {o.path}</span>
+        </button>
+      ))}
+    </Section>
   )
 }
 

@@ -5,13 +5,16 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
 
 	"yapp/internal/live"
 	"yapp/internal/proc"
+	"yapp/internal/scan"
 	"yapp/internal/shell"
 	"yapp/internal/sys"
 )
@@ -118,6 +121,16 @@ func SelfTest(w io.Writer) int {
 	} else {
 		say("     n8n workflows: %v", err)
 	}
+	junction(ctx, s, check, say)
+	start := time.Now()
+	twice := compare(ctx, items, copyFile{})
+	say("     models kept more than once: %d, compared in %d ms", len(twice.Groups), time.Since(start).Milliseconds())
+	for _, g := range twice.Groups {
+		for i, id := range g {
+			it, _ := a.Eng.Find(id)
+			say("       %d  %-40s %9s  %s", i+1, it.Name, bytesText(it.Size), it.Path)
+		}
+	}
 	say("     node %s, npm prefix in use: %s, uv %s, ollama %s at %s", s.Which("node"), a.npmPrefix(), a.uv(), a.ollamaExe(), a.ollamaURL())
 	b, _ := json.Marshal(a.boot())
 	say("     first screen: %s of data", bytesText(int64(len(b))))
@@ -139,4 +152,27 @@ func SelfTest(w io.Writer) int {
 	say("")
 	say("%d problems", bad)
 	return min(bad, 1)
+}
+
+// junction checks that Yapp sees through the links people leave behind when
+// they move a folder to another drive. It works on a folder made for this.
+func junction(ctx context.Context, s *sys.System, check func(bool, string, ...any), say func(string, ...any)) {
+	tmp, err := os.MkdirTemp("", "yapp-check")
+	if err != nil {
+		return
+	}
+	defer os.RemoveAll(tmp)
+	real, link := filepath.Join(tmp, "real"), filepath.Join(tmp, "link")
+	file := filepath.Join(real, "model.gguf")
+	_ = os.Mkdir(real, 0o755)
+	_ = os.WriteFile(file, []byte("GGUF"), 0o644)
+	if err := proc.Run(ctx, proc.Job{Exe: s.SystemRoot + `\System32\cmd.exe`, Args: []string{"/c", "mklink", "/J", link, real}}); err != nil {
+		say("     no junction could be made: %v", err)
+		return
+	}
+	n := 0
+	scan.FilesIn(link, func(string, fs.DirEntry) { n++ })
+	check(sys.SamePath(sys.Real(link), sys.Real(real)) && n == 1, "sees through a junction (%d file, %s)", n, sys.Real(link))
+	err = os.Remove(link)
+	check(err == nil && !sys.Exists(link) && sys.Exists(file), "removes a junction and leaves its files (%v)", err)
 }

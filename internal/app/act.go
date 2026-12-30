@@ -374,7 +374,7 @@ func (a *App) remove(it *scan.Item) (tasks.Task, error) {
 			return tasks.Task{}, errGone
 		}
 		return quick(func(context.Context) error {
-			err := shell.Recycle(files...)
+			err := recycle(files...)
 			if err == nil && it.Source == "lmstudio" {
 				a.pruneEmpty(filepath.Dir(files[0]))
 			}
@@ -385,7 +385,7 @@ func (a *App) remove(it *scan.Item) (tasks.Task, error) {
 		if !a.safeToDelete(dir) {
 			return tasks.Task{}, errors.New("Yapp will not delete that folder")
 		}
-		return quick(func(context.Context) error { return shell.Recycle(dir) })
+		return quick(func(context.Context) error { return recycle(dir) })
 	case "container":
 		return quick(func(ctx context.Context) error {
 			_ = docker.Stop(ctx, it.X["container"])
@@ -411,8 +411,38 @@ func dockerErr2(err error) error {
 	return dockerErr(err)
 }
 
+// recycle moves things to the Recycle Bin. A folder that was moved to another
+// drive goes from there, and so does the link it left behind. Of a linked file
+// only the link goes: the file belongs to another tool.
+func recycle(paths ...string) error {
+	var real, links []string
+	for _, p := range paths {
+		at := filepath.Join(sys.Real(filepath.Dir(p)), filepath.Base(p))
+		if to := sys.Real(at); !sys.SamePath(to, at) {
+			links = append(links, at)
+			if !sys.IsDir(to) {
+				continue
+			}
+			at = to
+		}
+		real = append(real, at)
+	}
+	if err := shell.Recycle(real...); err != nil {
+		return err
+	}
+	for _, l := range links {
+		if err := os.Remove(l); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // safeToDelete refuses anything that is not clearly one item's own folder.
 func (a *App) safeToDelete(dir string) bool {
+	if real := sys.Real(dir); filepath.IsAbs(dir) && !sys.SamePath(real, dir) && !a.safeToDelete(real) {
+		return false
+	}
 	if !filepath.IsAbs(dir) || !sys.IsDir(dir) || strings.Count(filepath.ToSlash(filepath.Clean(dir)), "/") < 2 {
 		return false
 	}

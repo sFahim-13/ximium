@@ -35,8 +35,8 @@ func scanRuntimes(_ context.Context, s *sys.System) ([]Item, error) {
 	// Node.js: every version a version manager keeps, plus the one on PATH.
 	seen := map[string]bool{}
 	node := func(exe, source, v string) {
-		real, err := filepath.EvalSymlinks(exe)
-		if err != nil || seen[strings.ToLower(real)] {
+		real := sys.Real(exe)
+		if !sys.Exists(real) || seen[strings.ToLower(real)] {
 			return
 		}
 		seen[strings.ToLower(real)] = true
@@ -147,7 +147,7 @@ func scanRuntimes(_ context.Context, s *sys.System) ([]Item, error) {
 		for _, d := range owned {
 			skip = skip || sys.Under(p, d)
 		}
-		if real, err := filepath.EvalSymlinks(p); err == nil && !skip {
+		if real := sys.Real(p); sys.Exists(real) && !skip {
 			// A copy bundled inside a registered program belongs to it.
 			for _, e := range entries {
 				skip = skip || e.location != "" && len(e.location) > 3 && sys.Under(real, e.location)

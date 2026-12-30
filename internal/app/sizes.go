@@ -117,6 +117,7 @@ func (a *App) fillSizes(items []scan.Item) {
 // sizeLoop measures folders one at a time, slowly enough not to be noticed.
 func (a *App) sizeLoop(ctx context.Context) {
 	for {
+		a.findCopies(ctx)
 		n := 0
 		items := a.Eng.Items()
 		for i := range items {
@@ -178,21 +179,23 @@ func (a *App) setSize(id string, e sizeEntry) {
 	a.Emit("patch", map[string]any{"id": id, "size": e.Size, "version": e.Version})
 }
 
-func folderSize(ctx context.Context, dir string) int64 {
-	sum := make(chan int64)
+// quietly runs fn after everything else on the PC and waits for it.
+func quietly[T any](fn func() T) T {
+	out := make(chan T)
 	go func() {
 		walk.Quietly(false)
-		sum <- addUp(ctx, dir)
+		out <- fn()
 	}()
-	return <-sum
+	return <-out
+}
+
+func folderSize(ctx context.Context, dir string) int64 {
+	return quietly(func() int64 { return addUp(ctx, dir) })
 }
 
 func addUp(ctx context.Context, dir string) (sum int64) {
-	if real, err := filepath.EvalSymlinks(dir); err == nil {
-		dir = real
-	}
 	n := 0
-	_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
+	_ = filepath.WalkDir(sys.Real(dir), func(_ string, d fs.DirEntry, err error) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}

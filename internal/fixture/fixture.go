@@ -452,6 +452,10 @@ func (d *disk) models() {
 	d.text("Models/tiny.gguf", "GGUF")
 	d.big(home+".cache/whisper/medium.pt", []byte("PK"), 1*gb+460*mb)
 	d.big("AI/speech/Kokoro-82M-ONNX/onnx/model.onnx", []byte{8, 8}, 310*mb)
+	// The same files once more, and one that only has the same size.
+	d.big("Projects/audiobook/models/kokoro-v1/onnx/model.onnx", []byte{8, 8}, 310*mb)
+	d.big("Projects/audiobook/models/narrator-v2.onnx", []byte{8, 9}, 310*mb)
+	d.big("Models/gpt-oss-20b-Q4_K_M.gguf", gguf("gpt-oss", "20B", 131072, 15), 11*gb+620*mb)
 	d.big("AI/hub/models--example--tiny-tts/snapshots/3f2a9c0e1b7d4c5a8e6f0a1b2c3d4e5f60718293/model.safetensors", safetensors("decoder.weight"), 330*mb)
 	for i := 1; i <= 24; i++ {
 		d.big(fmt.Sprintf("AI/speech/Narrator/voices/%03d.safetensors", i), safetensors("voice"), 12*mb)

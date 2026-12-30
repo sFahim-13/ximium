@@ -101,7 +101,7 @@ const needWinget = `This needs winget, which comes with "App Installer" from the
 
 // managedNode names the version manager a node.exe belongs to.
 func (a *App) managedNode(node string) string {
-	real, _ := filepath.EvalSymlinks(node)
+	real := sys.Real(node)
 	for _, p := range []string{strings.ToLower(node), strings.ToLower(real)} {
 		for _, n := range []string{"nvm", "fnm", "volta", "scoop"} {
 			if strings.Contains(p, string(filepath.Separator)+n+string(filepath.Separator)) || strings.Contains(p, n+"4w") {

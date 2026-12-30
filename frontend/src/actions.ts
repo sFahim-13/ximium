@@ -2,7 +2,7 @@
 import { call } from './api'
 import { plural, size } from './format'
 import {
-  ask, byId, edge, facts, factOf, found, go, live, pick, putTask, rescan, reveal, type Row, save, sentence, setQuery, settings, settingsOpen, shelf,
+  ask, byId, copiesOf, edge, facts, factOf, found, go, live, pick, putTask, rescan, reveal, type Row, save, sentence, setQuery, settings, settingsOpen, shelf,
   sourceName, stateOf, taskFor, taskForTool, tell, updateItems, updateOf, view,
 } from './store'
 import type { Hit, Item, Model, Other, Plan, Task, Tool, Via } from './types'
@@ -53,6 +53,8 @@ async function remove(i: Item) {
   if (stateOf(i.id)) lines.push('It is running and will be stopped first.')
   if (i.source === 'pip') lines.push(`pip removes it from ${factOf(i, 'Installed in') || 'its Python'}. Other packages there may need it.`)
   else lines.push(gone[i.source] ?? 'Its settings and the data it saved stay on this PC.')
+  const twins = copiesOf(i.id).length
+  if (twins) lines.push(`${plural(twins, 'other copy', 'other copies')} of this model ${twins > 1 ? 'stay' : 'stays'} on the PC.`)
   if (del && i.size) lines.push(`Size: ${size(i.size)}.`)
   if (await ask({ title: `${del ? 'Delete' : 'Uninstall'} ${i.name}?`, text: lines.join(' '), ok: del ? 'Delete' : 'Uninstall', danger: true })) act(i.id, i.name, del ? 'delete' : 'uninstall')
 }

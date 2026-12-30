@@ -7,7 +7,7 @@ import { Bar, Button, Dot, Marked, percent, Title } from './bits'
 import { ago, cpu, day, exactly, short, size, span } from './format'
 import { BrandIcon, Glyph, ItemIcon, SourceIcon } from './icons'
 import {
-  active, byId, choosable, context, factOf, facts, installed, menu, pick, picked, rows as allRows, type Row, sort, sortBy, sorted, sourceName, stateOf,
+  active, byId, choosable, context, copiesOf, factOf, facts, from, installed, menu, pick, picked, rows as allRows, type Row, sort, sortBy, sorted, sourceName, stateOf,
   taskFor, taskForTool, tasks, updateOf, updates, type View, view, words,
 } from './store'
 import type { Item, State, Task } from './types'
@@ -63,6 +63,7 @@ const columns: Partial<Record<View, Col[]>> = {
   model: [C.params, C.quant, C.context, C.size, { ...C.source, w: 92, min: 0, label: 'Where' }],
   updates: [{ ...C.version, label: 'Installed' }, C.latest, C.source, C.change],
 }
+const twice: Col[] = [C.size, { ...C.source, w: 92, min: 0, label: 'Where' }] // leaves room for the folders
 const tabular = (v: View) => v !== 'install' && v !== 'activity'
 
 export function StateText({ st, port }: { st?: State; port?: boolean }) {
@@ -109,11 +110,16 @@ function heightOf(r: Row): number {
   }
 }
 
+/** The folder something lies in, cut in the middle: its end tells more than its start. */
+function Within({ path }: { path: string }) {
+  const [, start, end] = /^(.*?)((?:[\\/][^\\/]+){0,2})[\\/][^\\/]*$/.exec(path) ?? ['', path, '']
+  return <span class="b in"><span>in {start}</span><span>{end}</span></span>
+}
+
 /** The quiet words after a name. */
 function about(i: Item): string {
   if (i.blurb) return i.blurb
   if (i.kind !== 'model') return ''
-  if (i.source === 'file' && i.path) return 'in ' + i.path.replace(/[\\/][^\\/]*$/, '')
   return [i.publisher, view.value !== 'model' && factOf(i, 'Parameters'), view.value !== 'model' && factOf(i, 'Quantisation')].filter(Boolean).join(', ')
 }
 
@@ -125,7 +131,8 @@ function Name({ r, st }: { r: Thing; st?: State }) {
       <Dot st={st} />
       {i ? <ItemIcon item={i} /> : o!.tool || o!.brand ? <BrandIcon brand={o!.brand} name={o!.name} /> : <SourceIcon source="windows" />}
       <Title text={(i ?? o!).name} />
-      <span class="b">{i ? about(i) : o!.path}</span>
+      {i && copiesOf(i.id).length > 0 && <span class="twice" title={`This model is on the PC ${copiesOf(i.id).length + 1} times`}>{copiesOf(i.id).length + 1} copies</span>}
+      {i?.path && (i.source === 'file' || i.source === 'venv' || from.value === 'copies') ? <Within path={i.path} /> : <span class="b">{i ? about(i) : o!.path}</span>}
     </span>
   )
 }
@@ -320,7 +327,7 @@ export function List() {
     else if (at[i + 1] > el.scrollTop + el.clientHeight) el.scrollTop = at[i + 1] - el.clientHeight
   }, [sel])
 
-  const cols = tabular(v) ? (columns[v] ?? usual).filter((c) => port.w >= (c.min ?? 0)) : []
+  const cols = tabular(v) ? (from.value === 'copies' ? twice : columns[v] ?? usual).filter((c) => port.w >= (c.min ?? 0)) : []
   const template = `minmax(0, 1fr) ${cols.map((c) => c.w + 'px').join(' ')}`
   // A short name column has no room for a description next to the name.
   const tight = port.w - cols.reduce((n, c) => n + c.w + GAP, GAP) < 236

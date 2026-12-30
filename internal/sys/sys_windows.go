@@ -185,3 +185,27 @@ func (s *System) RefreshDrives() {
 	s.Drives = out
 	s.mu.Unlock()
 }
+
+// Real returns where a file or folder is once every link on the way to it is
+// followed. EvalSymlinks stops at junctions, which is what most people use.
+func Real(p string) string {
+	u, err := windows.UTF16PtrFromString(p)
+	if err != nil {
+		return p
+	}
+	h, err := windows.CreateFile(u, 0, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, nil, windows.OPEN_EXISTING, windows.FILE_FLAG_BACKUP_SEMANTICS, 0)
+	if err != nil {
+		return p
+	}
+	defer windows.CloseHandle(h)
+	buf := make([]uint16, 32<<10)
+	n, err := windows.GetFinalPathNameByHandle(h, &buf[0], uint32(len(buf)), 0)
+	if err != nil || n == 0 || int(n) >= len(buf) {
+		return p
+	}
+	real := windows.UTF16ToString(buf[:n])
+	if share, ok := strings.CutPrefix(real, `\\?\UNC\`); ok {
+		return `\\` + share
+	}
+	return strings.TrimPrefix(real, `\\?\`)
+}

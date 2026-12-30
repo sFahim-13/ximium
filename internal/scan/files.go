@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -78,10 +79,24 @@ func walkRoots(ctx context.Context, s *sys.System, roots []string, idle bool) Dr
 	return DriveScan{Hits: hits, Files: st.Files.Load(), Dirs: st.Dirs.Load(), Ms: time.Since(start).Milliseconds(), At: time.Now().Unix()}
 }
 
-// knownStores are folders whose contents have a source of their own.
+// knownStores are folders whose contents have a source of their own, under
+// their own name and under the one a link leads to.
 func knownStores(s *sys.System) []string {
-	out := append(LMStudioModels(s), OllamaModels(s), HFCache(s), uvToolDir(s), filepath.Join(s.DataDir))
-	return append(out, pipxDirs(s)...)
+	hub := HFCache(s)
+	out := append(LMStudioModels(s), OllamaModels(s), hub, uvToolDir(s), filepath.Join(s.DataDir))
+	out = append(out, pipxDirs(s)...)
+	ents, _ := os.ReadDir(hub)
+	for _, e := range ents { // big ones are moved one by one
+		if e.Type()&(os.ModeSymlink|os.ModeIrregular) != 0 {
+			out = append(out, filepath.Join(hub, e.Name()))
+		}
+	}
+	for _, d := range out {
+		if real := sys.Real(d); !sys.Under(real, d) {
+			out = append(out, real)
+		}
+	}
+	return out
 }
 
 // scanFiles lists what the last drive scan found and is still there.
@@ -147,14 +162,8 @@ func venvItem(s *sys.System, dir string) (Item, bool) {
 	if !sys.Exists(py) {
 		return Item{}, false
 	}
-	name := filepath.Base(dir)
-	// ".venv" says nothing; the project it belongs to does.
-	switch strings.ToLower(name) {
-	case ".venv", "venv", "env", ".env", "virtualenv", "python":
-		name = filepath.Base(filepath.Dir(dir))
-	}
-	it := Item{ID: "venv:" + short(dir), Kind: catalog.Runtime, Name: name, Version: venvVersion(dir), Source: "venv", Path: dir,
-		When: modTime(filepath.Join(dir, "pyvenv.cfg")), Brand: "python", Blurb: "Python environment", Tags: "venv virtual environment python"}
+	it := Item{ID: "venv:" + short(dir), Kind: catalog.Runtime, Name: venvTitle(s, dir), Version: venvVersion(dir), Source: "venv", Path: dir,
+		When: modTime(filepath.Join(dir, "pyvenv.cfg")), Brand: "python", Tags: "venv virtual environment python"}
 	n := 0
 	var size int64
 	var notable []string
@@ -182,6 +191,26 @@ func venvItem(s *sys.System, dir string) (Item, bool) {
 	it.x("dir", dir)
 	return it, true
 }
+
+// venvTitle names an environment after what it belongs to: ".venv" says nothing,
+// nor does the number a tool gave its folder.
+func venvTitle(s *sys.System, dir string) string {
+	for d := dir; d != filepath.Dir(d) && !sys.Under(s.Local, d) && !sys.Under(s.Roaming, d); d = filepath.Dir(d) {
+		n := filepath.Base(d)
+		switch l := strings.ToLower(n); l {
+		case ".venv", "venv", "env", ".env", "envs", "virtualenv", "python", "environments", "generations", "pm-runtime", "installs", "install", "installation",
+			"runtime", "runtimes", "project", "app", "home", "profile", "tools", "src", "backend", "server":
+		default:
+			if !reID.MatchString(l) {
+				return n
+			}
+		}
+	}
+	return filepath.Base(dir)
+}
+
+// reID is a name that only a program could like.
+var reID = regexp.MustCompile(`^[0-9a-f]{12,64}$|^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
 
 func comfyItem(dir string, when int64) Item {
 	it := Item{ID: "comfy:" + short(dir), Name: "ComfyUI", Source: "folder", Path: dir, When: when}

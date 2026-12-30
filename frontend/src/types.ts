@@ -192,6 +192,7 @@ export interface Boot {
   home: string
   winget: boolean
   names: Record<string, string>
+  copies: string[][] | null
 }
 
 export interface Plan {

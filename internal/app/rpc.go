@@ -35,6 +35,7 @@ type Boot struct {
 	Home     string            `json:"home"`
 	Winget   bool              `json:"winget"`
 	Names    map[string]string `json:"names"` // source -> label
+	Copies   [][]string        `json:"copies"`
 }
 
 type params struct {
@@ -192,7 +193,7 @@ func (a *App) boot() Boot {
 	}
 	b := Boot{Version: Version, Sources: a.Eng.Results(), Live: json.RawMessage(now), Settings: a.settings(), Tasks: a.Tasks.List(),
 		Updates: a.updateInfo(), Drives: a.driveInfo(), GPUs: a.gpus, RAM: sys.Memory(), Tools: catalog.Tools, Models: catalog.Models, Home: a.Sys.Home,
-		Winget: a.winget() != "", Names: map[string]string{}}
+		Winget: a.winget() != "", Names: map[string]string{}, Copies: a.copyGroups()}
 	for _, g := range catalog.Groups {
 		b.Groups = append(b.Groups, [2]string{g.ID, g.Name})
 	}
