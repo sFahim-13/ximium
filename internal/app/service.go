@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -101,7 +102,7 @@ func (a *App) look(ctx context.Context) {
 	a.liveMu.Lock()
 	cpu := a.meter.Read(ps)
 	a.liveMu.Unlock()
-	now, others := live.Match(items, ps, proc.Listeners(), cpu, a.Sys.SystemRoot)
+	now, others := live.Match(items, ps, proc.Listeners(), cpu, a.Sys.SystemRoot, a.setPorts())
 	for i := range items {
 		it := &items[i]
 		if it.Source == "container" && it.X["state"] == "running" {
@@ -290,7 +291,7 @@ func (a *App) startItem(it *scan.Item) error {
 		return err
 	}
 	t := catalog.Get(it.Tool)
-	if p := t.Run.Port; p > 0 {
+	if p := a.portOf(t); p > 0 {
 		if who := a.portUser(p); who != "" {
 			return fmt.Errorf("port %d is already used by %s", p, who)
 		}
@@ -304,6 +305,29 @@ func (a *App) startItem(it *scan.Item) error {
 	item := *it
 	go a.awaitStart(&item, t, p, spec)
 	return nil
+}
+
+// setPorts lists tools that are told to use another port than usual.
+func (a *App) setPorts() map[string]int {
+	out := map[string]int{}
+	for tool, name := range map[string]string{"n8n": "N8N_PORT", "open-webui": "PORT", "langflow": "LANGFLOW_PORT", "openclaw": "OPENCLAW_GATEWAY_PORT"} {
+		if n, err := strconv.Atoi(a.Sys.Env(name)); err == nil && n > 0 {
+			out[tool] = n
+		}
+	}
+	if u, err := url.Parse(a.ollamaURL()); err == nil {
+		if n, err := strconv.Atoi(u.Port()); err == nil {
+			out["ollama"] = n
+		}
+	}
+	return out
+}
+
+func (a *App) portOf(t *catalog.Tool) int {
+	if p := a.setPorts()[t.ID]; p > 0 {
+		return p
+	}
+	return t.Run.Port
 }
 
 // portUser names the program that listens on a port already.
@@ -328,6 +352,8 @@ func (a *App) awaitStart(it *scan.Item, t *catalog.Tool, p *pending, spec proc.S
 	defer a.setPending(it.ID, nil)
 	const patience = 5 * time.Minute
 	saved := false
+	want := a.portOf(t)
+	var heard time.Time // when its port opened
 	for time.Since(p.since) < patience {
 		select {
 		case <-a.ctx.Done():
@@ -347,7 +373,7 @@ func (a *App) awaitStart(it *scan.Item, t *catalog.Tool, p *pending, spec proc.S
 		tree := proc.Tree(ps, p.pid)
 		if len(tree) == 0 {
 			// Some launchers hand over to another program and leave.
-			if now, _ := live.Match([]scan.Item{*it}, ps, nil, nil, a.Sys.SystemRoot); now[it.ID] != nil {
+			if now, _ := live.Match([]scan.Item{*it}, ps, nil, nil, a.Sys.SystemRoot, nil); now[it.ID] != nil {
 				tree = now[it.ID].Procs
 			} else {
 				a.notice("error", it.Name+" stopped right after starting", lastWords(spec.Log), it.ID)
@@ -369,17 +395,20 @@ func (a *App) awaitStart(it *scan.Item, t *catalog.Tool, p *pending, spec proc.S
 			}
 		}
 		st := live.State{Ports: proc.SortPorts(ports)}
-		port := st.Main(t)
-		if t.Run.Port > 0 && port != t.Run.Port && time.Since(p.since) < 20*time.Second {
+		port := st.Main(t, want)
+		if want > 0 && port != want && time.Since(p.since) < 20*time.Second {
 			port = 0 // a helper opened its port first
 		}
-		if port == 0 && (t.Run.Port > 0 || len(ports) > 0) {
+		if port == 0 {
+			if want == 0 && len(ports) == 0 && time.Since(p.since) > 2*time.Second {
+				return // it has no port to wait for
+			}
 			continue
 		}
-		if t.Run.Port == 0 && time.Since(p.since) < 2*time.Second {
-			continue
+		if heard.IsZero() {
+			heard = time.Now()
 		}
-		if t.Run.Health == "" || port == 0 || answers(a.ctx, port, t.Run.Health) {
+		if t.Run.Health == "" || time.Since(heard) > 45*time.Second || answers(a.ctx, port, t.Run.Health) {
 			return
 		}
 	}

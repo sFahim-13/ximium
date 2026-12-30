@@ -98,6 +98,7 @@ func New(s *sys.System) *Engine {
 // With no names it runs every quick source. A source that is already running
 // is run once more afterwards instead of twice at once.
 func (e *Engine) Scan(ctx context.Context, ids ...string) {
+	forgetEntries()
 	want := map[string]bool{}
 	for _, id := range ids {
 		want[id] = true

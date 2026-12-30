@@ -246,8 +246,16 @@ func (a *App) installPackage(via, name string) (tasks.Task, error) {
 	return a.Tasks.Add(tasks.Spec{Kind: "install", Title: name, Lane: "install", Run: func(ctx context.Context, r *tasks.Run) error {
 		a.Sys.RefreshEnv()
 		err := run(ctx, r)
+		a.Sys.RefreshEnv()
 		a.Eng.Scan(a.ctx)
 		a.wake()
+		if err == nil && via != "winget" { // winget does not say what it is called in the list
+			for _, it := range a.Eng.Items() {
+				if it.Source == via && it.X["pkg"] == name {
+					r.Item(it.ID)
+				}
+			}
+		}
 		return err
 	}}), nil
 }

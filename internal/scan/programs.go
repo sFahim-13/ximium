@@ -49,6 +49,13 @@ func uninstallEntries(s *sys.System) []regEntry {
 	return l.list
 }
 
+// forgetEntries makes the next scan read the registry afresh.
+func forgetEntries() {
+	lastEntries.Lock()
+	lastEntries.at = time.Time{}
+	lastEntries.Unlock()
+}
+
 func readUninstall(s *sys.System) []regEntry {
 	type loc struct {
 		hive string

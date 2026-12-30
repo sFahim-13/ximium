@@ -123,8 +123,6 @@ func New(s *sys.System) *App {
 	return a
 }
 
-type taskView = tasks.Task
-
 // nudge wakes up whoever waits on the channel, once.
 func nudge(c chan struct{}) {
 	select {

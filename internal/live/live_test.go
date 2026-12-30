@@ -53,7 +53,7 @@ func TestMatch(t *testing.T) {
 	}
 	ls := []proc.Listener{{Port: 5679, PID: 20}, {Port: 5678, PID: 20}, {Port: 11434, PID: 31}, {Port: 5173, PID: 53}, {Port: 8080, PID: 61, Open: true},
 		{Port: 8888, PID: 70}, {Port: 8000, PID: 71}, {Port: 135, PID: 90, Open: true}, {Port: 8188, PID: 80}, {Port: 9999, PID: 95}, {Port: 445, PID: 4}, {Port: 27036, PID: 97}}
-	got, others := Match(items, ps, ls, map[int]float64{20: 1.26, 21: 2}, `C:\Windows`)
+	got, others := Match(items, ps, ls, map[int]float64{20: 1.26, 21: 2}, `C:\Windows`, nil)
 
 	check := func(id string, pids, count int, url string) *State {
 		t.Helper()

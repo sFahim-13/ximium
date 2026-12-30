@@ -89,7 +89,8 @@ type owner struct {
 }
 
 // Match assigns running programs to items. The result is keyed by item ID.
-func Match(items []scan.Item, ps []proc.Proc, ls []proc.Listener, cpu map[int]float64, sysRoot string) (map[string]*State, []Other) {
+// set holds the ports of tools that are set to another one than usual.
+func Match(items []scan.Item, ps []proc.Proc, ls []proc.Listener, cpu map[int]float64, sysRoot string, set map[string]int) (map[string]*State, []Other) {
 	var dirs []owner
 	exes := map[string]int{}
 	pyTools := map[string]int{} // interpreter + NUL + command -> item
@@ -230,7 +231,7 @@ func Match(items []scan.Item, ps []proc.Proc, ls []proc.Listener, cpu map[int]fl
 	for id, st := range out {
 		for i := range items {
 			if items[i].ID == id {
-				st.finish(catalog.Get(items[i].Tool))
+				st.finish(catalog.Get(items[i].Tool), set[items[i].Tool])
 			}
 		}
 	}
@@ -244,7 +245,7 @@ func Match(items []scan.Item, ps []proc.Proc, ls []proc.Listener, cpu map[int]fl
 		if o, ok := describe(p, sysRoot); ok {
 			o.State.State = "running"
 			add(&o.State, p, cpu[p.PID], ports[p.PID])
-			o.State.finish(catalog.Get(o.Tool))
+			o.State.finish(catalog.Get(o.Tool), set[o.Tool])
 			o.Count = 0
 			others = append(others, o)
 		}
@@ -273,10 +274,10 @@ func add(st *State, p proc.Proc, cpu float64, ls []proc.Listener) {
 	}
 }
 
-func (st *State) finish(t *catalog.Tool) {
+func (st *State) finish(t *catalog.Tool, set int) {
 	st.Ports = proc.SortPorts(st.Ports)
 	st.CPU = float64(int(st.CPU*10+0.5)) / 10
-	if port := st.Main(t); port > 0 && (t == nil || t.Run != nil && !t.Run.NoUI && !t.Run.App || t.ID == "comfyui") {
+	if port := st.Main(t, set); port > 0 && (t == nil || t.Run != nil && !t.Run.NoUI && !t.Run.App || t.ID == "comfyui") {
 		st.URL = "http://localhost:" + strconv.Itoa(port)
 		if t != nil && t.Run != nil {
 			st.URL += t.Run.Path
@@ -284,14 +285,18 @@ func (st *State) finish(t *catalog.Tool) {
 	}
 }
 
-// Main picks the port people would open.
-func (st *State) Main(t *catalog.Tool) int {
+// Main picks the port people would open. set is the port the tool is set to,
+// or 0 for its usual one.
+func (st *State) Main(t *catalog.Tool, set int) int {
 	if len(st.Ports) == 0 {
 		return 0
 	}
 	if t != nil && t.Run != nil {
+		if set == 0 {
+			set = t.Run.Port
+		}
 		for _, p := range st.Ports {
-			if p == t.Run.Port {
+			if p == set {
 				return p
 			}
 		}

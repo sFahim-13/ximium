@@ -105,12 +105,14 @@ type Image struct {
 
 // Containers lists all containers, running or not.
 func Containers(ctx context.Context) (out []Container, err error) {
-	return out, Do(ctx, "GET", "/containers/json?all=1", nil, &out)
+	err = Do(ctx, "GET", "/containers/json?all=1", nil, &out)
+	return
 }
 
 // Images lists local images.
 func Images(ctx context.Context) (out []Image, err error) {
-	return out, Do(ctx, "GET", "/images/json", nil, &out)
+	err = Do(ctx, "GET", "/images/json", nil, &out)
+	return
 }
 
 // Spec is a container to create.
@@ -210,7 +212,7 @@ func Remove(ctx context.Context, id string) error {
 
 // RemoveImage deletes an image that no container uses.
 func RemoveImage(ctx context.Context, id string) error {
-	return Do(ctx, "DELETE", "/images/"+url.PathEscape(id), nil, nil)
+	return Do(ctx, "DELETE", "/images/"+strings.ReplaceAll(url.PathEscape(id), "%2F", "/"), nil, nil)
 }
 
 // Logs returns the end of a container's output.

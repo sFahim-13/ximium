@@ -9,6 +9,7 @@ import (
 
 	"yapp/internal/docker"
 	"yapp/internal/sys"
+	"yapp/internal/tasks"
 )
 
 // watchTargets lists the places where installs leave a trace.
@@ -35,7 +36,7 @@ func (a *App) watchTargets() []sys.Target {
 
 // changing reports whether a task is replacing or removing files.
 func (a *App) changing() bool {
-	return slices.ContainsFunc(a.Tasks.List(), func(t taskView) bool { return t.Active() && t.Kind != "pull" && t.Kind != "backup" })
+	return slices.ContainsFunc(a.Tasks.List(), func(t tasks.Task) bool { return t.Active() && t.Kind != "pull" && t.Kind != "backup" })
 }
 
 // watchLoop rescans a source shortly after something about it changes, so
