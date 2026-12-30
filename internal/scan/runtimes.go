@@ -1,0 +1,172 @@
+package scan
+
+import (
+	"context"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"yapp/internal/catalog"
+	"yapp/internal/sys"
+	"yapp/internal/ver"
+)
+
+// scanRuntimes finds languages and tools that do not register themselves with
+// Windows: version managers, unzipped copies, per-user toolchains.
+func scanRuntimes(_ context.Context, s *sys.System) ([]Item, error) {
+	var out []Item
+	entries := uninstallEntries(s)
+	registered := func(re func(string) bool, v string) bool {
+		for _, e := range entries {
+			if re(e.name) && (v == "" || strings.HasPrefix(e.version, v) || strings.HasPrefix(v, e.version) && e.version != "") {
+				return true
+			}
+		}
+		return false
+	}
+	add := func(id, name, version, source, brand, path string) *Item {
+		out = append(out, Item{ID: id, Kind: catalog.Runtime, Name: name, Version: version, Source: source, Brand: brand, Path: path, When: modTime(path)})
+		return &out[len(out)-1]
+	}
+	isNode := func(n string) bool { t := catalog.Prog(n); return t != nil && t.ID == "node" }
+
+	// Node.js: every version a version manager keeps, plus the one on PATH.
+	seen := map[string]bool{}
+	node := func(exe, source, v string) {
+		real, err := filepath.EvalSymlinks(exe)
+		if err != nil || seen[strings.ToLower(real)] {
+			return
+		}
+		seen[strings.ToLower(real)] = true
+		if v == "" {
+			v = first(strings.TrimPrefix(fileVersion(real), "v"), reDigits.FindString(filepath.Base(filepath.Dir(real))))
+		}
+		if source == "standalone" && registered(isNode, v) {
+			return
+		}
+		it := add("node:"+short(real), "Node.js", v, source, "", filepath.Dir(real))
+		it.use(catalog.Get("node"))
+		it.x("exe", real)
+	}
+	for _, h := range []string{s.Env("NVM_HOME"), filepath.Join(s.Roaming, "nvm"), filepath.Join(s.Local, "nvm")} {
+		if h != "" {
+			for _, p := range glob(h, "v*", "node.exe") {
+				node(p, "nvm", strings.TrimPrefix(filepath.Base(filepath.Dir(p)), "v"))
+			}
+		}
+	}
+	for _, h := range []string{s.Env("FNM_DIR"), filepath.Join(s.Roaming, "fnm"), filepath.Join(s.Local, "fnm")} {
+		if h != "" {
+			for _, p := range glob(h, "node-versions", "v*", "installation", "node.exe") {
+				node(p, "fnm", strings.TrimPrefix(filepath.Base(filepath.Dir(filepath.Dir(p))), "v"))
+			}
+		}
+	}
+	for _, p := range glob(s.Local, "Volta", "tools", "image", "node", "*", "node.exe") {
+		node(p, "volta", filepath.Base(filepath.Dir(p)))
+	}
+	if p := s.Which("node"); p != "" && strings.EqualFold(filepath.Ext(p), ".exe") {
+		node(p, "standalone", "")
+	}
+
+	// Rust toolchains.
+	rh := s.Env("RUSTUP_HOME")
+	if rh == "" {
+		rh = filepath.Join(s.Home, ".rustup")
+	}
+	for _, t := range subdirs(filepath.Join(rh, "toolchains")) {
+		d := filepath.Join(rh, "toolchains", t)
+		v, _, _ := strings.Cut(t, "-")
+		it := add("rust:"+t, "Rust", v, "rustup", "rust", d)
+		it.Blurb, it.Web, it.Tags = "Rust toolchain", "https://www.rust-lang.org", "cargo rustc "+t
+	}
+
+	// .NET SDKs share one folder.
+	sdk := filepath.Join(s.ProgramFiles, "dotnet", "sdk")
+	vs := subdirs(sdk)
+	sort.Slice(vs, func(i, j int) bool { return ver.Compare(vs[i], vs[j]) > 0 })
+	for _, v := range vs {
+		if v == "" || v[0] < '0' || v[0] > '9' || registered(func(n string) bool { return strings.HasPrefix(n, "Microsoft .NET SDK") }, v) {
+			continue
+		}
+		it := add("dotnet-sdk:"+v, ".NET SDK", v, "standalone", "dotnet", filepath.Join(sdk, v))
+		it.Web = "https://dotnet.microsoft.com"
+	}
+
+	// JDKs that IDEs download.
+	for _, d := range subdirs(filepath.Join(s.Home, ".jdks")) {
+		p := filepath.Join(s.Home, ".jdks", d)
+		if !sys.Exists(filepath.Join(p, "bin", "java.exe")) {
+			continue
+		}
+		v := ""
+		headers2(filepath.Join(p, "release"), func(k, x string) {
+			if k == "JAVA_VERSION" {
+				v = strings.Trim(x, `"`)
+			}
+		})
+		it := add("jdk:"+d, "Java (JDK)", first(v, reDigits.FindString(d)), "standalone", "openjdk", p)
+		it.Tags = d
+	}
+
+	// Single programs on PATH that nothing else explains.
+	owned := ownedDirs(s)
+	for _, x := range []struct{ cmd, name, brand, web, words, reg, ask string }{
+		{"ffmpeg", "FFmpeg", "ffmpeg", "https://ffmpeg.org", "video audio", "ffmpeg", "-version"},
+		{"git", "Git", "git", "https://git-scm.com", "version control", "git", "--version"},
+		{"gh", "GitHub CLI", "github", "https://cli.github.com", "", "github cli", "--version"},
+		{"uv", "uv", "uv", "https://docs.astral.sh/uv", "astral python", "uv", "--version"},
+		{"bun", "Bun", "bun", "https://bun.sh", "javascript", "bun", "--version"},
+		{"pnpm", "pnpm", "pnpm", "https://pnpm.io", "javascript package manager", "pnpm", "--version"},
+		{"deno", "Deno", "deno", "https://deno.com", "javascript typescript", "deno", "--version"},
+		{"go", "Go", "go", "https://go.dev", "golang", "go programming language", "version"},
+		{"docker", "Docker CLI", "docker", "https://www.docker.com", "containers", "docker desktop", "--version"},
+		{"java", "Java", "openjdk", "https://openjdk.org", "jre jdk", "java", "-version"},
+		{"nvcc", "CUDA compiler", "nvidia", "https://developer.nvidia.com/cuda-toolkit", "cuda nvidia gpu", "nvidia cuda", ""},
+		{"cmake", "CMake", "", "https://cmake.org", "build", "cmake", "--version"},
+		{"adb", "Android platform tools", "android", "https://developer.android.com/tools/releases/platform-tools", "adb android", "android", "--version"},
+	} {
+		p := s.Which(x.cmd)
+		if p == "" || !strings.EqualFold(filepath.Ext(p), ".exe") || s.Windows && sys.Under(p, s.SystemRoot) || sys.IsStoreStub(p) {
+			continue
+		}
+		skip := registered(func(n string) bool {
+			n = strings.ToLower(n)
+			return n == x.reg || strings.HasPrefix(n, x.reg+" ")
+		}, "")
+		for _, d := range owned {
+			skip = skip || sys.Under(p, d)
+		}
+		if real, err := filepath.EvalSymlinks(p); err == nil && !skip {
+			// A copy bundled inside a registered program belongs to it.
+			for _, e := range entries {
+				skip = skip || e.location != "" && len(e.location) > 3 && sys.Under(real, e.location)
+			}
+			p = real
+		}
+		if skip {
+			continue
+		}
+		it := add("path:"+x.cmd, x.name, fileVersion(p), "standalone", x.brand, p)
+		it.Size, it.Web, it.Tags = fileSize(p), x.web, x.words
+		if t := catalog.Get(x.cmd); t != nil && t.Kind == catalog.Runtime {
+			it.use(t)
+		}
+		if x.cmd == "go" && it.Version == "" {
+			v, _, _ := strings.Cut(string(readSmall(filepath.Join(filepath.Dir(filepath.Dir(p)), "VERSION"), 4096)), "\n")
+			it.Version = strings.TrimPrefix(strings.TrimSpace(v), "go")
+		}
+		it.x("exe", p)
+		it.x("probe", x.ask) // how to ask the program itself if the file does not say
+	}
+	return out, nil
+}
+
+// headers2 reads KEY=value files.
+func headers2(path string, fn func(k, v string)) {
+	for _, line := range strings.Split(string(readSmall(path, 1<<20)), "\n") {
+		if k, v, ok := strings.Cut(strings.TrimSpace(line), "="); ok {
+			fn(k, v)
+		}
+	}
+}

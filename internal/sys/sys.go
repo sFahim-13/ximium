@@ -1,0 +1,271 @@
+// Package sys describes the machine Yapp is looking at: well-known folders,
+// the current environment, the registry and the drives. Everything that scans
+// goes through it, so tests can point the scanner at a made-up machine.
+package sys
+
+import (
+	"os"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"strings"
+	"sync"
+)
+
+// Drive is one mounted volume.
+type Drive struct {
+	Root  string `json:"root"`
+	Label string `json:"label"`
+	FS    string `json:"fs"`
+	Fixed bool   `json:"fixed"`
+	Total uint64 `json:"total"`
+	Free  uint64 `json:"free"`
+}
+
+// Registry views.
+const (
+	View64 = 0
+	View32 = 1
+)
+
+// Registry is the small part of the Windows registry API the scanner needs.
+// Hive is "HKLM" or "HKCU".
+type Registry interface {
+	Keys(hive, path string, view int) []string
+	Values(hive, path string, view int) map[string]any
+}
+
+// System is the machine being scanned.
+type System struct {
+	Windows        bool
+	Home           string
+	Roaming        string // %APPDATA%
+	Local          string // %LOCALAPPDATA%
+	ProgramData    string
+	ProgramFiles   string
+	ProgramFiles86 string
+	SystemRoot     string
+	DataDir        string // where Yapp keeps its own files
+	Reg            Registry
+	Drives         []Drive
+
+	mu  sync.RWMutex
+	env map[string]string // upper-case name -> value
+}
+
+// DriveList returns the drives as last seen.
+func (s *System) DriveList() []Drive {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.Drives
+}
+
+// SetEnv replaces the environment snapshot.
+func (s *System) SetEnv(m map[string]string) {
+	up := make(map[string]string, len(m))
+	for k, v := range m {
+		up[strings.ToUpper(k)] = v
+	}
+	s.mu.Lock()
+	s.env = up
+	s.mu.Unlock()
+}
+
+// Env returns one variable from the current environment snapshot.
+func (s *System) Env(k string) string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.env[strings.ToUpper(k)]
+}
+
+// Environ returns the snapshot as KEY=value pairs with overrides applied.
+// An override with an empty value removes the variable.
+func (s *System) Environ(over map[string]string) []string {
+	s.mu.RLock()
+	m := make(map[string]string, len(s.env)+len(over))
+	for k, v := range s.env {
+		m[k] = v
+	}
+	s.mu.RUnlock()
+	for k, v := range over {
+		if s.Windows {
+			k = strings.ToUpper(k)
+		}
+		if v == "" {
+			delete(m, k)
+		} else {
+			m[k] = v
+		}
+	}
+	out := make([]string, 0, len(m))
+	for k, v := range m {
+		out = append(out, k+"="+v)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// PathDirs returns the entries of PATH, cleaned, without duplicates.
+func (s *System) PathDirs() []string {
+	seen := map[string]bool{}
+	var out []string
+	sep := string(os.PathListSeparator)
+	if s.Windows {
+		sep = ";"
+	}
+	for _, d := range strings.Split(s.Env("PATH"), sep) {
+		d = strings.Trim(strings.TrimSpace(d), `"`)
+		if d == "" {
+			continue
+		}
+		d = filepath.Clean(d)
+		k := strings.ToLower(d)
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		out = append(out, d)
+	}
+	return out
+}
+
+// Which finds a program on PATH. A name that already ends in .exe, .cmd or
+// .bat is looked up as is; otherwise the usual extensions are tried in order.
+func (s *System) Which(names ...string) string {
+	dirs := s.PathDirs()
+	for _, n := range names {
+		for _, d := range dirs {
+			for _, f := range s.candidates(n) {
+				p := filepath.Join(d, f)
+				st, err := os.Stat(p)
+				if err != nil || st.IsDir() {
+					continue
+				}
+				// The Store puts zero-byte stand-ins on PATH that open the
+				// Store instead of running the tool.
+				if st.Size() == 0 && IsStoreStub(p) {
+					continue
+				}
+				return p
+			}
+		}
+	}
+	return ""
+}
+
+func (s *System) candidates(n string) []string {
+	switch strings.ToLower(filepath.Ext(n)) {
+	case ".exe", ".cmd", ".bat":
+		return []string{n}
+	}
+	if s.Windows {
+		return []string{n + ".exe", n + ".cmd", n + ".bat"}
+	}
+	return []string{n + ".exe", n}
+}
+
+// ExpandVars replaces %NAME% using lookup, leaving unknown names alone.
+func ExpandVars(v string, lookup func(string) (string, bool)) string {
+	var b strings.Builder
+	for {
+		i := strings.IndexByte(v, '%')
+		if i < 0 {
+			break
+		}
+		j := strings.IndexByte(v[i+1:], '%')
+		if j < 0 {
+			break
+		}
+		name := v[i+1 : i+1+j]
+		b.WriteString(v[:i])
+		if r, ok := lookup(strings.ToUpper(name)); ok && name != "" {
+			b.WriteString(r)
+			v = v[i+j+2:]
+		} else {
+			b.WriteByte('%')
+			v = v[i+1:]
+		}
+	}
+	b.WriteString(v)
+	return b.String()
+}
+
+// IsStoreStub reports whether a path is a Microsoft Store app-execution alias.
+func IsStoreStub(p string) bool {
+	return strings.Contains(strings.ToLower(filepath.ToSlash(p)), "/microsoft/windowsapps/")
+}
+
+// Exists reports whether a file or folder is there.
+func Exists(p string) bool {
+	if p == "" {
+		return false
+	}
+	_, err := os.Stat(p)
+	return err == nil
+}
+
+// IsDir reports whether p is a folder.
+func IsDir(p string) bool {
+	if p == "" {
+		return false
+	}
+	st, err := os.Stat(p)
+	return err == nil && st.IsDir()
+}
+
+// FirstDir returns the first folder that exists.
+func FirstDir(ps ...string) string {
+	for _, p := range ps {
+		if IsDir(p) {
+			return p
+		}
+	}
+	return ""
+}
+
+// Str reads a string value from a registry value map.
+func Str(m map[string]any, k string) string {
+	if v, ok := m[strings.ToLower(k)]; ok {
+		if s, ok := v.(string); ok {
+			return strings.TrimSpace(s)
+		}
+	}
+	return ""
+}
+
+// Num reads a number value from a registry value map.
+func Num(m map[string]any, k string) uint64 {
+	switch v := m[strings.ToLower(k)].(type) {
+	case uint64:
+		return v
+	case int:
+		return uint64(v)
+	case float64:
+		return uint64(v)
+	}
+	return 0
+}
+
+// SamePath compares two paths the way the file system does.
+func SamePath(a, b string) bool {
+	if runtime.GOOS == "windows" {
+		return strings.EqualFold(filepath.Clean(a), filepath.Clean(b))
+	}
+	return filepath.Clean(a) == filepath.Clean(b)
+}
+
+// Under reports whether p is dir or inside it, ignoring case.
+func Under(p, dir string) bool {
+	if p == "" || dir == "" {
+		return false
+	}
+	p = strings.ToLower(filepath.Clean(p))
+	dir = strings.ToLower(filepath.Clean(dir))
+	if p == dir {
+		return true
+	}
+	if !strings.HasSuffix(dir, string(filepath.Separator)) {
+		dir += string(filepath.Separator)
+	}
+	return strings.HasPrefix(p, dir)
+}
