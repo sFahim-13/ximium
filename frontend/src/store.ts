@@ -336,7 +336,7 @@ const listRows = computed<Row[]>(() => {
     list.sort((a, b) => a.s - b.s || collate(a.item.name, b.item.name))
     rows = list.map((m) => ({ t: 'item', id: m.item.id, item: m.item }))
   } else rows = arrange(list.map((m) => ({ t: 'item', id: m.item.id, item: m.item })), sort.value)
-  if (only === 'copies' && rows.length) rows.unshift({ t: 'text', id: 'text:copies', label: `Extra copies take ${size(spare.value)}. Delete only those that no program needs any more.` })
+  if (only === 'copies' && rows.length) rows.unshift({ t: 'text', id: 'text:copies', label: `Extra copies take ${size(spare.value)}. Delete only those no program needs.` })
   if (!words.value.length || only) return rows
   if (!rows.length && v !== 'all' && matches.value.length)
     rows.push({ t: 'more', id: 'more:all', label: `${plural(matches.value.length, 'match', 'matches')} elsewhere on this PC`, go: () => go('all') })

@@ -113,7 +113,7 @@ function heightOf(r: Row): number {
 /** The folder something lies in, cut in the middle: its end tells more than its start. */
 function Within({ path }: { path: string }) {
   const [, start, end] = /^(.*?)((?:[\\/][^\\/]+){0,2})[\\/][^\\/]*$/.exec(path) ?? ['', path, '']
-  return <span class="b in"><span>in {start}</span><span>{end}</span></span>
+  return <span class="b in"><i>in</i><span>{start}</span><span>{end}</span></span>
 }
 
 /** The quiet words after a name. */

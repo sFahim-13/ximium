@@ -46,6 +46,7 @@ func SelfTest(w io.Writer) int {
 		a.Eng.Scan(ctx)
 		say("scan %d: %d items in %d ms", i+1, len(a.Eng.Items()), time.Since(start).Milliseconds())
 	}
+	a.Eng.Scan(ctx, "files") // what the last drive search found
 	for _, r := range a.Eng.Results() {
 		check(r.Err == "", "%-28s %5d items %7.1f ms %s", r.Label, len(r.Items), r.Ms, r.Err)
 	}
@@ -166,8 +167,8 @@ func junction(ctx context.Context, s *sys.System, check func(bool, string, ...an
 	file := filepath.Join(real, "model.gguf")
 	_ = os.Mkdir(real, 0o755)
 	_ = os.WriteFile(file, []byte("GGUF"), 0o644)
-	if err := proc.Run(ctx, proc.Job{Exe: s.SystemRoot + `\System32\cmd.exe`, Args: []string{"/c", "mklink", "/J", link, real}}); err != nil {
-		say("     no junction could be made: %v", err)
+	if err := proc.Run(ctx, proc.Job{Exe: s.SystemRoot + `\System32\cmd.exe`, Args: []string{"/c", "mklink", "/J", link, real}}); err != nil || !sys.Exists(link) {
+		say("     no junction could be made (%v)", err)
 		return
 	}
 	n := 0
