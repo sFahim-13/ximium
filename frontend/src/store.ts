@@ -74,6 +74,7 @@ export interface MenuItem {
   off?: boolean
   on?: boolean
   gap?: boolean // a line above it
+  count?: number | string
 }
 export const menu = signal<{ x: number; y: number; items: MenuItem[]; right?: boolean } | null>(null)
 

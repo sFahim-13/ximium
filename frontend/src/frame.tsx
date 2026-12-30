@@ -99,7 +99,7 @@ function Tabs({ list, on, set }: { list: Tab[]; on: string; set: (id: string) =>
         ))}
       </div>
       {rest.length > 0 && (
-        <button type="button" class={'over' + (hidden ? ' on' : '')} onClick={(e) => openMenu(e, rest.map((t) => ({ label: `${t.label}  ${t.n ?? ''}`, on: t.id === on, run: () => set(t.id) })), true)}>
+        <button type="button" class={'over' + (hidden ? ' on' : '')} onClick={(e) => openMenu(e, rest.map((t) => ({ label: t.label, count: t.n, on: t.id === on, run: () => set(t.id) })), true)}>
           {hidden ? hidden.label : `${rest.length} more`}<Glyph name="down" size={13} />
         </button>
       )}

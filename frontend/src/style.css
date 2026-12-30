@@ -307,6 +307,7 @@ dd { overflow-wrap: anywhere; }
 .veil { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; background: var(--veil); }
 .veil.clear { background: none; z-index: 12; display: block; }
 .menu { position: absolute; min-width: 190px; max-width: 420px; max-height: calc(100% - 12px); overflow: auto; padding: 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); box-shadow: var(--shade); }
+.menu button span { float: right; padding-left: 24px; font-weight: 400; }
 .menu button { display: block; width: 100%; height: 27px; padding: 0 12px; border-radius: 3px; white-space: pre; overflow: hidden; text-overflow: ellipsis; outline: 0; }
 .menu button:hover, .menu button:focus { background: var(--press); }
 .menu button:disabled { color: var(--faint); background: none; }

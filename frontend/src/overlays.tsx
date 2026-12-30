@@ -45,7 +45,7 @@ export function Menu() {
     <div class="veil clear" onMouseDown={(e) => { if (e.target === e.currentTarget) close() }} onContextMenu={(e) => { e.preventDefault(); close() }}>
       <div class="menu" role="menu" ref={box} onKeyDown={keys}>
         {m.items.map((i, n) => (
-          <button key={n} type="button" role={i.on === undefined ? 'menuitem' : 'menuitemradio'} aria-checked={i.on} class={(i.gap ? 'gap' : '') + (i.danger ? ' bad' : '')} disabled={i.off} onClick={() => { close(); i.run?.() }}>{i.label}</button>
+          <button key={n} type="button" role={i.on === undefined ? 'menuitem' : 'menuitemradio'} aria-checked={i.on} class={(i.gap ? 'gap' : '') + (i.danger ? ' bad' : '')} disabled={i.off} onClick={() => { close(); i.run?.() }}>{i.label}{i.count !== undefined && <span class="dim">{i.count}</span>}</button>
         ))}
       </div>
     </div>
