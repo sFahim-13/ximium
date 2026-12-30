@@ -33,7 +33,6 @@ const lines: Record<string, string> = {
   layers: 'M8 2.2l5.8 2.9L8 8 2.2 5.1zM2.2 8L8 10.9 13.8 8M2.2 10.9L8 13.8l5.8-2.9',
   box: 'M8 1.9l5.4 3v6.2L8 14.1l-5.4-3V4.9zM2.7 5L8 7.9 13.3 5M8 7.9V14',
   window: 'M2.2 3.2h11.6v9.6H2.2zM2.2 5.9h11.6',
-  bag: 'M3 5.5h10l-.6 8H3.6zM5.7 5.5V4.3a2.3 2.3 0 0 1 4.6 0v1.2',
   folder: 'M1.9 4.2h4.3l1.3 1.5h6.6v7H1.9z',
   puzzle: 'M3 5.5h2.6a1.7 1.7 0 1 1 3.3 0h2.6v2.9a1.7 1.7 0 1 1 0 3.2V14H3z',
   prompt: 'M3 4.5L6.5 8 3 11.5M8 11.7h5.2',
@@ -53,7 +52,7 @@ const origin: Record<string, string> = {
   lmstudio: 'lmstudio', huggingface: 'huggingface', venv: 'python', mcp: 'mcp', cargo: 'rust', rustup: 'rust', go: 'go', choco: 'choco', dotnet: 'dotnet',
   wsl: 'linux', 'python.org': 'python', 'uv-python': 'python', pyenv: 'python', nvm: 'nodedotjs', fnm: 'nodedotjs', container: 'docker', image: 'docker',
 }
-const drawn: Record<string, string> = { windows: 'window', store: 'bag', file: 'layers', folder: 'folder', extension: 'puzzle', standalone: 'prompt', scoop: 'box' }
+const drawn: Record<string, string> = { windows: 'window', store: 'window', file: 'layers', folder: 'folder', extension: 'puzzle', standalone: 'prompt', scoop: 'box' }
 
 export function SourceIcon({ source, size = 18 }: { source: string; size?: number }) {
   const u = origin[source] && brandUri(origin[source])

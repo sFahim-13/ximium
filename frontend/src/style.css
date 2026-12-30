@@ -201,7 +201,9 @@ main { grid-area: main; display: flex; flex-direction: column; min-width: 0; min
 .row.on { background: var(--chosen); box-shadow: inset 2px 0 var(--hot); }
 .row > .bar { position: absolute; left: 0; right: 0; bottom: 0; }
 .name { display: flex; align-items: center; gap: 8px; min-width: 0; padding-left: 6px; }
-.name .n { flex: 0 1 auto; min-width: 40px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.name .n { flex: 0 1 auto; min-width: 40px; display: flex; overflow: hidden; }
+.n .cut, .n .end { white-space: pre; }
+.n .end { flex: none; }
 .name .b { flex: 1 100 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--faint); font-size: 12px; margin-left: 4px; }
 .tight .name .b { display: none; }
 .cell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--soft); }

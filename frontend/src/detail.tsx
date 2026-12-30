@@ -13,7 +13,7 @@ import { BrandIcon, Glyph, ItemIcon, SourceIcon } from './icons'
 import { haveModel, methodName, pulling, StateText, TaskIcon, taskLine, taskTitle } from './list'
 import {
   active, busyTasks, byId, chosen, drives, facts, go, installed, items, live, pick, reveal, settings, sourceName, stateOf, taskFor, taskForTool,
-  updateItems, updateOf, updates, view,
+  updateCount, updateOf, updates, view,
 } from './store'
 import type { Hit, Item, Model, Other, Quant, State, Task, Tool, Workflow } from './types'
 
@@ -479,8 +479,8 @@ function ThisPC() {
       <Space />
       {view.value !== 'updates' && <Section title="Updates" side={updates.value.busy ? <span class="dim busy">looking…</span> : updates.value.at ? <span class="dim">{ago(updates.value.at)}</span> : null}>
         <div class="entry">
-          <span class="grow">{updateItems.value.length ? plural(updateItems.value.length, 'update') + ' available' : updates.value.at ? 'Everything is up to date' : 'Not checked yet'}</span>
-          {updateItems.value.length ? <Button small onClick={() => go('updates')}>Review</Button> : <Button small off={updates.value.busy} onClick={checkUpdates}>Check</Button>}
+          <span class="grow">{updateCount.value ? plural(updateCount.value, 'update') + ' available' : updates.value.at ? 'Everything is up to date' : 'Not checked yet'}</span>
+          {updateCount.value ? <Button small onClick={() => go('updates')}>Review</Button> : <Button small off={updates.value.busy} onClick={checkUpdates}>Check</Button>}
         </div>
       </Section>}
     </>

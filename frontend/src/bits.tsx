@@ -34,19 +34,41 @@ export function Switch({ on, onChange, label }: { on: boolean; onChange: (on: bo
   )
 }
 
-/** A name with the letters that were searched for in bold. */
-export function Marked({ text }: { text: string }) {
-  const m = marks(text, words.value)
-  if (!m.length) return <>{text}</>
+/** A name with the letters that were searched for in bold, or a part of one. */
+export function Marked({ text, from = 0, to = text.length }: { text: string; from?: number; to?: number }) {
   const out: ComponentChildren[] = []
-  let at = 0
-  for (const [a, b] of m) {
+  let at = from
+  for (const [a, b] of marks(text, words.value)) {
+    if (b <= from || a >= to) continue
     if (a > at) out.push(text.slice(at, a))
-    out.push(<b>{text.slice(a, b)}</b>)
-    at = b
+    out.push(<b>{text.slice(Math.max(a, from), Math.min(b, to))}</b>)
+    at = Math.min(b, to)
   }
-  out.push(text.slice(at))
+  out.push(text.slice(at, to))
   return <>{out}</>
+}
+
+/** Where a long name can be cut so that its end stays: "(x64)" or "-Q4_K_M" is often all that tells two things apart. */
+function tail(name: string): number {
+  if (name.length < 24) return name.length
+  const m = /\s*\([^()]{1,16}\)$/.exec(name) ?? (/\s/.test(name) ? /\s+\S{1,14}$/ : /[-_.][^\s]{5,13}$/).exec(name)
+  return m ? m.index : /\s/.test(name) ? name.length : name.length - 8
+}
+
+/** A name in a list, cut in the middle when there is no room for all of it. */
+export function Title({ text }: { text: string }) {
+  const at = tail(text)
+  const whole = (e: MouseEvent) => {
+    const el = e.currentTarget as HTMLElement
+    const head = el.firstElementChild as HTMLElement
+    el.title = head.scrollWidth > head.clientWidth ? text : ''
+  }
+  return (
+    <span class="n" onMouseEnter={whole}>
+      <span class="cut"><Marked text={text} to={at} /></span>
+      {at < text.length && <span class="end"><Marked text={text} from={at} /></span>}
+    </span>
+  )
 }
 
 export const Dot = ({ st }: { st?: State }) => <i class={'dot ' + (st?.state ?? '')} />

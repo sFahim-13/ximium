@@ -12,20 +12,20 @@ const fromLobe = {
   n8n: '+n8n', ollama: 'ollama', lmstudio: 'lmstudio', openwebui: 'openwebui', menlo: '+menlo', cherrystudio: '+cherrystudio',
   unsloth: '+unsloth', claude: '+claude', claudecode: '+claudecode', codex: '+codex', openai: 'openai', geminicli: '+geminicli',
   githubcopilot: 'githubcopilot', opencode: 'opencode', qwen: '+qwen', kimi: '+kimi', goose: 'goose', cline: 'cline', kilocode: 'kilocode',
-  amp: '+amp', pi: 'pi', mistral: '+mistral', cursor: 'cursor', windsurf: 'windsurf', antigravity: '+antigravity', kiro: '+kiro',
+  amp: '+amp', pi: 'pi', mistral: '+mistral', cursor: 'cursor', devin: '+devin', antigravity: '+antigravity', kiro: '+kiro',
   trae: '+trae', comfyui: '+comfyui', crewai: '+crewai', huggingface: '+huggingface', mcp: 'mcp', openclaw: '+openclaw',
   deepseek: '+deepseek', nvidia: '+nvidia', llava: '+llava', gemma: '+gemma',
   alibaba: '+alibaba', ibm: 'ibm', zai: 'zai', cohere: '+cohere', aya: '+aya', chatglm: '+chatglm', zhipu: '+zhipu', minimax: '+minimax',
   hunyuan: '+hunyuan', lightricks: 'lightricks', flux: 'flux', stability: '+stability', internlm: '+internlm', liquid: 'liquid',
   ai2: '+ai2', baai: 'baai', rwkv: '+rwkv', lg: '+lg', tii: '+tii', xiaomimimo: 'xiaomimimo', meta: '+meta', microsoft: '+microsoft',
-  yi: '+yi', upstage: '+upstage', grok: 'grok', ideogram: 'ideogram',
+  yi: '+yi', upstage: '+upstage', grok: 'grok', ideogram: 'ideogram', nousresearch: 'nousresearch',
 }
 // brand -> icon in simple-icons, tinted with the brand's own colour unless that is close to black or white
 const fromSimple = {
   nodered: 'nodered', langflow: 'langflow', ffmpeg: 'ffmpeg', jupyter: 'jupyter', qdrant: 'qdrant', postgresql: 'postgresql', redis: 'redis',
   nodedotjs: 'nodedotjs', python: 'python', uv: 'uv', git: 'git', docker: 'docker', github: 'github', bun: 'bun', pnpm: 'pnpm',
   zedindustries: 'zedindustries', npm: 'npm', yarn: 'yarn', pypi: 'pypi', conda: 'anaconda', rust: 'rust', go: 'go',
-  dotnet: 'dotnet', choco: 'chocolatey', linux: 'linux', ubuntu: 'ubuntu', debian: 'debian', deno: 'deno',
+  dotnet: 'dotnet', openjdk: 'openjdk', cplusplus: 'cplusplus', android: 'android', podman: 'podman', anaconda: 'anaconda', choco: 'chocolatey', linux: 'linux', ubuntu: 'ubuntu', debian: 'debian', deno: 'deno',
 }
 
 const out = {}

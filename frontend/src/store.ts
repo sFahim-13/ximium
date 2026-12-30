@@ -2,7 +2,7 @@
 // source, all running programs, one task); the rest is worked out from them.
 import { batch, computed, effect, signal } from '@preact/signals'
 import { call, listen } from './api'
-import { collate, compareVersions } from './format'
+import { collate, compareVersions, plural } from './format'
 import { type Entry, entry, inName, score, scoreModel, scoreTool, split } from './search'
 import type {
   Boot, Drives, Gpu, Hit, Item, Kind, Live, Model, Notice, Other, Patch, Result, Settings, State, Task, Tool, Update, Updates, Via,
@@ -208,7 +208,9 @@ const updatable = computed(() => {
   }
   return { now, skipped }
 })
-export const updateItems = computed(() => updatable.value.now)
+export const updateItems = computed(() => updatable.value.now.filter((i) => !from.value || i.source === from.value))
+/** All there is to update, whatever is being searched for. */
+export const updateCount = computed(() => Object.keys(updates.value.items ?? {}).filter((id) => entryById.value.has(id) && updateOf(id)).length)
 
 export const counts = computed(() => {
   const c: Record<string, number> = { all: 0, service: 0, agent: 0, model: 0, package: 0, runtime: 0, program: 0 }
@@ -304,7 +306,10 @@ const listRows = computed<Row[]>(() => {
     list.sort((a, b) => a.s - b.s || collate(a.item.name, b.item.name))
     rows = list.map((m) => ({ t: 'item', id: m.item.id, item: m.item }))
   } else rows = arrange(list.map((m) => ({ t: 'item', id: m.item.id, item: m.item })), sort.value)
-  return words.value.length && !from.value ? [...rows, ...offers.value] : rows
+  if (!words.value.length || from.value) return rows
+  if (!rows.length && v !== 'all' && matches.value.length)
+    rows.push({ t: 'more', id: 'more:all', label: `${plural(matches.value.length, 'match', 'matches')} elsewhere on this PC`, go: () => go('all') })
+  return [...rows, ...offers.value]
 })
 
 const byScore = <T>(list: T[], how: (x: T) => number) =>
@@ -326,7 +331,7 @@ const offers = computed<Row[]>(() => {
 
 const updateRows = computed<Row[]>(() => {
   const row = (item: Item): Row => ({ t: 'item', id: item.id, item })
-  const now = updatable.value.now.filter((i) => !from.value || i.source === from.value)
+  const now = updateItems.value
   const shared = now.filter((i) => i.source === 'pip')
   const rows = arrange(now.filter((i) => i.source !== 'pip').map(row), sort.value)
   if (shared.length)

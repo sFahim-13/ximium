@@ -109,7 +109,7 @@ export function SettingsBox() {
   const close = () => (settingsOpen.value = false)
   return (
     <Dialog title="Settings" close={close} foot={<><span class="dim grow">Yapp {facts.version}</span><Button kind="main" onClick={close}>Done</Button></>}>
-      <Line label="GPU hold" about="Services started here run without the graphics card, and no model is loaded.">
+      <Line label="GPU hold" about="Services and terminals started here run without the graphics card, and no model is loaded.">
         <Switch label="GPU hold" on={s.holdGpu} onChange={toggleHold} />
       </Line>
       <Line label="Look for updates by itself" about="Once a day, from npm, PyPI, winget and Ollama. Nothing is installed without you.">

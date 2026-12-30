@@ -7,6 +7,7 @@ export interface Entry {
   name: string // lower case
   tight: string // the name without spaces and punctuation: "lmstudio"
   rest: string // everything else worth finding
+  prose: string // what it says about itself, and where it lies
 }
 
 export const tighten = (s: string) => s.replace(/[^\p{L}\p{N}]+/gu, '')
@@ -18,7 +19,8 @@ export function entry(item: Item, label: string): Entry {
     item,
     name,
     tight: tighten(name),
-    rest: [item.version, item.tags, item.publisher, label, item.source, item.kind, item.blurb, facts, item.path].join(' ').toLowerCase(),
+    rest: [item.version, item.tags, item.publisher, label, item.source, item.kind, facts].join(' ').toLowerCase(),
+    prose: [item.blurb, item.path].join(' ').toLowerCase(),
   }
 }
 
@@ -47,6 +49,7 @@ export function score(e: Entry, words: string[]): number {
     const s = at(e.name, e.tight, w)
     if (s >= 0) sum += s
     else if (e.rest.includes(w)) sum += 20
+    else if (e.prose.includes(w)) sum += 60
     else return -1
   }
   return sum
@@ -59,11 +62,13 @@ export function scoreTool(t: Tool, words: string[]): number {
   let sum = 0
   const name = t.name.toLowerCase()
   const tight = tighten(name)
-  const rest = [t.id, t.words, t.blurb, t.install?.[0]?.pkg].join(' ').toLowerCase()
+  const rest = [t.id, t.words, t.install?.[0]?.pkg].join(' ').toLowerCase()
+  const prose = t.blurb.toLowerCase()
   for (const w of words) {
     const s = at(name, tight, w)
     if (s >= 0) sum += s
     else if (rest.includes(w)) sum += 12
+    else if (prose.includes(w)) sum += 36
     else return -1
   }
   return sum

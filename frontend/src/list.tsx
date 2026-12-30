@@ -3,7 +3,7 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { type Action, actionsFor, actionsForOther, again, bestSize, cancel, install, installHit, primary, pull, skip, update } from './actions'
-import { Bar, Button, Dot, Marked, percent } from './bits'
+import { Bar, Button, Dot, Marked, percent, Title } from './bits'
 import { ago, cpu, day, exactly, short, size, span } from './format'
 import { BrandIcon, Glyph, ItemIcon, SourceIcon } from './icons'
 import {
@@ -124,7 +124,7 @@ function Name({ r, st }: { r: Thing; st?: State }) {
     <span class="name">
       <Dot st={st} />
       {i ? <ItemIcon item={i} /> : o!.tool || o!.brand ? <BrandIcon brand={o!.brand} name={o!.name} /> : <SourceIcon source="windows" />}
-      <span class="n"><Marked text={(i ?? o!).name} /></span>
+      <Title text={(i ?? o!).name} />
       <span class="b">{i ? about(i) : o!.path}</span>
     </span>
   )

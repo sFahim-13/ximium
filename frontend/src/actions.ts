@@ -41,7 +41,7 @@ const gone: Record<string, string> = {
   ollama: 'It can be downloaded again later.',
   lmstudio: 'Its files go to the Recycle Bin. Empty the bin to get the space back.',
   huggingface: 'Its folder goes to the Recycle Bin. Empty the bin to get the space back.',
-  file: 'The file goes to the Recycle Bin. Empty the bin to get the space back.',
+  file: 'It goes to the Recycle Bin. Empty the bin to get the space back.',
   venv: 'The folder goes to the Recycle Bin. The project around it stays.',
   container: 'The container is stopped and removed. Data in its volumes stays.',
   image: 'Docker downloads it again when something needs it.',
@@ -121,6 +121,7 @@ export function actionsFor(i: Item): Action[] {
   if (can('reveal')) add('reveal', i.kind === 'model' || i.kind === 'program' || i.source === 'file' ? 'Show in folder' : 'Show files')
   if (can('config')) add('config', i.source === 'mcp' ? 'Show its settings file' : 'Settings folder')
   if (can('web')) add('web', i.source === 'huggingface' || i.source === 'lmstudio' ? 'Model page' : 'Website')
+  if (can('settings')) add('settings', 'Uninstall in Windows Settings', undefined, { danger: true })
   if (can('uninstall') && !busy) add('uninstall', 'Uninstall', () => remove(i), { danger: true })
   if (can('delete') && !busy) add('delete', 'Delete', () => remove(i), { danger: true })
   return out
