@@ -37,10 +37,9 @@ func newGroup() *group {
 	if err != nil {
 		return &group{}
 	}
-	info := windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION{}
-	info.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | windows.JOB_OBJECT_LIMIT_BREAKAWAY_OK
-	_, _ = windows.SetInformationJobObject(h, windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info)))
-	return &group{h}
+	g := &group{h}
+	g.limit(windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | windows.JOB_OBJECT_LIMIT_BREAKAWAY_OK)
+	return g
 }
 
 func (g *group) add(p windows.Handle) {
@@ -56,10 +55,19 @@ func (g *group) kill(p windows.Handle) {
 	_ = windows.TerminateProcess(p, 1)
 }
 
+// close lets go of whatever the program left running on purpose: many
+// installers end by opening what they installed, or finish in the background.
 func (g *group) close() {
 	if g.h != 0 {
+		g.limit(windows.JOB_OBJECT_LIMIT_BREAKAWAY_OK)
 		windows.CloseHandle(g.h)
 	}
+}
+
+func (g *group) limit(flags uint32) {
+	info := windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION{}
+	info.BasicLimitInformation.LimitFlags = flags
+	_, _ = windows.SetInformationJobObject(g.h, windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info)))
 }
 
 func run(ctx context.Context, j Job, w io.Writer) error {

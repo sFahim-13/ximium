@@ -11,7 +11,6 @@ import (
 // tableReply is what the copy of Yapp with administrator rights sends back.
 type tableReply struct {
 	Scan  scan.DriveScan `json:"scan"`
-	Error string         `json:"error,omitempty"`
 	Done  bool           `json:"done"`
 	Drive string         `json:"drive,omitempty"`
 }
