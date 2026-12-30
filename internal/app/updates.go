@@ -219,9 +219,9 @@ func (a *App) checkUpdates(ctx context.Context) {
 func checkable(it *scan.Item) bool {
 	switch it.Source {
 	case "npm", "pnpm", "bun", "yarn", "volta":
-		return !it.Dep && reNpmName.MatchString(it.X["pkg"])
+		return !it.Dep && it.X["pinned"] == "" && reNpmName.MatchString(it.X["pkg"])
 	case "uv", "pipx", "pip":
-		return !it.Dep && rePyName.MatchString(it.X["pkg"])
+		return !it.Dep && it.X["pinned"] == "" && rePyName.MatchString(it.X["pkg"])
 	case "ollama":
 		return it.X["cloud"] == "" && it.X["digest"] != ""
 	}

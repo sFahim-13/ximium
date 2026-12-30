@@ -3,6 +3,7 @@ package scan
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -210,6 +211,10 @@ func scanNpm(_ context.Context, s *sys.System) ([]Item, error) {
 		}
 		it.x("pkg", j.name)
 		it.x("prefix", filepath.Dir(j.root.dir))
+		if to, err := os.Readlink(dir); err == nil && j.root.manager == "npm" {
+			it.x("pinned", "link") // "npm link": an update would replace the link
+			it.fact("Linked to", to)
+		}
 		if b, err := json.Marshal(p.bins()); err == nil && len(p.bins()) > 0 {
 			it.x("bins", string(b))
 			var cmds []string

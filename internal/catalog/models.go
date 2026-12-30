@@ -60,6 +60,6 @@ var Models = []LLM{
 		[]LLMSize{{"300m", 0.62, 2}}},
 	{"qwen3-embedding", "Qwen3 Embedding", "qwen", "Alibaba", "Better search quality at larger sizes.", "embed", []string{"embedding"},
 		[]LLMSize{{"0.6b", 0.64, 32}, {"4b", 2.5, 40}, {"8b", 4.7, 40}}},
-	{"bge-m3", "BGE-M3", "", "BAAI", "Handles long passages in over 100 languages.", "embed", []string{"embedding"},
+	{"bge-m3", "BGE-M3", "baai", "BAAI", "Handles long passages in over 100 languages.", "embed", []string{"embedding"},
 		[]LLMSize{{"567m", 1.2, 8}}},
 }

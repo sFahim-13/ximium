@@ -119,6 +119,22 @@ func searchPyPI(ctx context.Context, q string) ([]Hit, error) {
 
 var reQuantTag = regexp.MustCompile(`(?i)(?:^|[-._/])((?:UD-)?(?:I?Q[2-8](?:_[A-Z0-9]+)*|F16|BF16|F32))\.gguf$`)
 
+// ollamaRuns has the kinds of model Ollama can do something with. GGUF files
+// also exist for speech and pictures, and those only fail after the download.
+var ollamaRuns = map[string]string{
+	"":                          "",
+	"text-generation":           "Writes text",
+	"text2text-generation":      "Writes text",
+	"image-text-to-text":        "Writes text and reads images",
+	"any-to-any":                "Writes text and reads images",
+	"visual-question-answering": "Answers questions about images",
+	"question-answering":        "Answers questions",
+	"summarization":             "Summarises text",
+	"translation":               "Translates text",
+	"feature-extraction":        "Makes text searchable",
+	"sentence-similarity":       "Makes text searchable",
+}
+
 // searchModels finds GGUF models on Hugging Face, which Ollama can download
 // by address.
 func searchModels(ctx context.Context, q string) ([]Hit, error) {
@@ -139,10 +155,11 @@ func searchModels(ctx context.Context, q string) ([]Hit, error) {
 	out := []Hit{}
 	for _, m := range v {
 		by, name, ok := strings.Cut(m.ID, "/")
-		if g, _ := m.Gated.(string); !ok || g != "" || !reModelName.MatchString("hf.co/"+m.ID) {
+		about, runs := ollamaRuns[m.Pipeline]
+		if g, _ := m.Gated.(string); !ok || !runs || g != "" || !reModelName.MatchString("hf.co/"+m.ID) {
 			continue
 		}
-		out = append(out, Hit{Via: "ollama", Name: "hf.co/" + m.ID, Title: name, By: by, Blurb: strings.ReplaceAll(m.Pipeline, "-", " "), Web: "https://huggingface.co/" + m.ID, Count: m.Downloads})
+		out = append(out, Hit{Via: "ollama", Name: "hf.co/" + m.ID, Title: name, By: by, Blurb: about, Web: "https://huggingface.co/" + m.ID, Count: m.Downloads})
 	}
 	return out, nil
 }

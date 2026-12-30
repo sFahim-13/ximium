@@ -102,8 +102,15 @@ func (d *disk) npm(name, version, about, web, bin string) {
 		d.text(p+"bin/"+bin+".js", "// "+name)
 		d.text(roam+"npm/"+bin+".cmd", "@node \"%~dp0\\node_modules\\"+name+"\\bin\\"+bin+".js\" %*")
 	}
+	if mb := npmSizes[name]; mb > 0 {
+		d.big(p+"node_modules/parts.bin", nil, int64(mb)<<20)
+	}
 	d.json(p+"package.json", m)
 }
+
+// npmSizes is about what these take on a real disk, in MB.
+var npmSizes = map[string]int{"n8n": 2460, "openclaw": 630, "omniroute": 2770, "@google/gemini-cli": 122, "hyperframes": 118, "typescript": 23,
+	"vercel": 210, "pm2": 31, "wrangler": 190, "yarn": 5, "@playwright/mcp": 14, "node-red": 130}
 
 func (d *disk) pip(site, name, version, about string, mbs int, asked bool) {
 	p := site + "/" + strings.ReplaceAll(name, "-", "_") + "-" + version + ".dist-info/"
@@ -222,6 +229,9 @@ func (d *disk) programs() {
 	p("HKLM", "Steam", "Steam", "2.10.91.91", "Valve Corporation", "Program Files (x86)/Steam", "steam.exe", 410)
 	p("HKLM", "PowerToys", "PowerToys (Preview) x64", "0.98.1", "Microsoft Corporation", pf+"PowerToys", "PowerToys.exe", 1010)
 	p("HKLM", "Audacity_is1", "Audacity 3.7.7", "3.7.7", "Audacity Team", pf+"Audacity", "Audacity.exe", 52)
+	const card = `HKLM\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\`
+	d.key(card+"0000", "DriverDesc", "Intel(R) UHD Graphics")
+	d.key(card+"0001", "DriverDesc", "NVIDIA GeForce RTX 4070 Laptop GPU", "HardwareInformation.qwMemorySize", 8*gb)
 	d.key(`HKLM\`+unins+"KB1", "DisplayName", "Security Update for Something", "UninstallString", "x", "ReleaseType", "Security Update")
 	d.key(`HKLM\`+unins+"Sys", "DisplayName", "Hidden Component", "UninstallString", "x", "SystemComponent", 1)
 
@@ -254,6 +264,10 @@ func (d *disk) node() {
 	n("wrangler", "4.61.0", "Command-line interface for all things Cloudflare Workers", "https://github.com/cloudflare/workers-sdk#readme", "wrangler")
 	n("yarn", "1.22.22", "Fast, reliable, and secure dependency management.", "https://yarnpkg.com", "yarn")
 	n("@playwright/mcp", "0.0.61", "Playwright Tools for MCP", "https://playwright.dev", "playwright-mcp")
+	d.json("Projects/subtitle-tool/package.json", map[string]any{"name": "subtitle-tool", "version": "0.2.0", "description": "Cuts subtitles to length"})
+	if d.err == nil {
+		d.err = os.Symlink(d.path("Projects/subtitle-tool"), d.path(roam+"npm/node_modules/subtitle-tool"))
+	}
 	d.exe(home+".bun/bin/bun.exe", "1.3.9")
 	d.json(home+".bun/install/global/package.json", map[string]any{"dependencies": map[string]string{"cowsay": "^1.6.0"}})
 	d.json(home+".bun/install/global/node_modules/cowsay/package.json", map[string]any{"name": "cowsay", "version": "1.6.0", "description": "configurable talking cow"})
@@ -277,8 +291,8 @@ func (d *disk) python() {
 		mb          int
 		asked       bool
 	}{
-		{"torch", "2.9.1", "Tensors and Dynamic neural networks in Python with strong GPU acceleration", 4710, true},
-		{"torchvision", "0.24.1", "image and video datasets and models for torch deep learning", 21, true},
+		{"torch", "2.9.1+cu128", "Tensors and Dynamic neural networks in Python with strong GPU acceleration", 4710, true},
+		{"torchvision", "0.24.1+cu128", "image and video datasets and models for torch deep learning", 21, true},
 		{"transformers", "4.57.3", "Transformers: the model-definition framework for state-of-the-art machine learning models", 118, true},
 		{"diffusers", "0.36.0", "State-of-the-art diffusion in PyTorch and JAX.", 38, true},
 		{"openai-whisper", "20250625", "Robust Speech Recognition via Large-Scale Weak Supervision", 2, true},
@@ -300,6 +314,7 @@ func (d *disk) python() {
 	} {
 		d.pip(s, p.n, p.v, p.about, p.mb, p.asked)
 	}
+	d.text(s+"/moviepy-2.2.1.dist-info/direct_url.json", `{"url": "https://github.com/Zulko/moviepy", "vcs_info": {"vcs": "git", "commit_id": "c8a6a6c"}}`)
 	s = local + "Programs/Python/Python313/Lib/site-packages"
 	d.pip(s, "pip", "25.3", "The PyPA recommended tool for installing Python packages.", 9, true)
 	d.pip(s, "yt-dlp", "2025.12.8", "A feature-rich command-line audio/video downloader", 21, true)

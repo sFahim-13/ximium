@@ -128,6 +128,16 @@ func TestEverything(t *testing.T) {
 	if it := one("torch", "pip"); it.Dep || fact(it, "Installed in") != "Python 3.11.9" || it.X["python"] == "" {
 		t.Errorf("torch: %+v", it)
 	}
+	torch := one("torch", "pip")
+	same("torch build", torch.Version+" "+fact(torch, "Build"), "2.9.1+cu128 cu128")
+	can(torch, "uninstall reveal web")
+	movie := one("moviepy", "pip")
+	same("moviepy", fact(movie, "Installed from"), "https://github.com/Zulko/moviepy")
+	can(movie, "uninstall reveal web")
+	can(one("pandas", "pip"), "update uninstall reveal web")
+	link := one("subtitle-tool", "npm")
+	same("linked", filepath.Base(fact(link, "Linked to")), "subtitle-tool")
+	can(link, "uninstall reveal")
 	aider := one("Aider", "uv")
 	same("Aider", aider.Version, "0.86.1")
 	if len(byID["cmd:aider"].ID) != 0 {

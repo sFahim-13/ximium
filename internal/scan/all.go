@@ -79,7 +79,10 @@ func abilities(it *Item) []string {
 		if t != nil && t.Cmd != "" {
 			add("terminal")
 		}
-		add("update", "uninstall", "reveal")
+		if it.X["pinned"] == "" {
+			add("update")
+		}
+		add("uninstall", "reveal")
 	case "uv", "pipx":
 		if runs && t.Run.Bin != "" {
 			add("start")
@@ -89,7 +92,10 @@ func abilities(it *Item) []string {
 		}
 		add("update", "uninstall", "reveal")
 	case "pip":
-		add("update", "uninstall", "reveal")
+		if it.X["pinned"] == "" {
+			add("update")
+		}
+		add("uninstall", "reveal")
 	case "conda":
 		add("reveal")
 	case "windows":

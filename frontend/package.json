@@ -13,7 +13,6 @@
     "preact": "^11.3.0"
   },
   "devDependencies": {
-    "@fontsource/selawik": "^6.0.0",
     "@preact/preset-vite": "^2.10.6",
     "typescript": "^7.1.2",
     "vite": "^8.4.6"

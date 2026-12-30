@@ -3,6 +3,7 @@ package scan
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -253,6 +254,17 @@ func sitePackages(dir string, finish func(*Item)) []Item {
 		}
 		if n := catalog.NormPip(it.Name); n == "pip" || n == "setuptools" || n == "wheel" {
 			it.Dep = true
+		}
+		// PyPI does not have these builds: an update would swap a CUDA torch for
+		// the plain one, or somebody's own project for a stranger's.
+		if _, build, ok := strings.Cut(it.Version, "+"); ok {
+			it.x("pinned", "build")
+			it.fact("Build", build)
+		}
+		var from struct{ URL string }
+		if b := readSmall(filepath.Join(info, "direct_url.json"), 1<<16); b != nil && json.Unmarshal(b, &from) == nil && from.URL != "" {
+			it.x("pinned", "url")
+			it.fact("Installed from", strings.TrimPrefix(strings.TrimPrefix(from.URL, "file:///"), "git+"))
 		}
 		it.Size = recordSize(filepath.Join(info, "RECORD"))
 		if t := catalog.Pip(it.Name); t != nil && !it.Dep {

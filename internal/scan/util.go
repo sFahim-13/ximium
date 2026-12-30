@@ -204,8 +204,8 @@ func (it *Item) use(t *catalog.Tool) {
 	}
 	it.Tool, it.Kind, it.Brand = t.ID, t.Kind, t.Brand
 	it.Tags = strings.TrimSpace(it.Tags + " " + t.Words + " " + t.Name)
-	if it.Blurb == "" {
-		it.Blurb = t.Blurb
+	if it.Blurb == "" || it.Source != "extension" {
+		it.Blurb = t.Blurb // clearer than what most packages say about themselves
 	}
 	if it.Web == "" {
 		it.Web = t.Home
