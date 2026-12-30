@@ -69,29 +69,53 @@ func lower(b []byte) []byte {
 	return a[:len(b)]
 }
 
-// skipAnywhere are folder names that never hold anything worth listing.
-var skipAnywhere = map[string]bool{
-	"node_modules": true, ".git": true, "__pycache__": true, "site-packages": true, "$recycle.bin": true,
-	"system volume information": true, "$winreagent": true, "$windows.~bt": true, "$windows.~ws": true,
-	"windowsapps": true, "winsxs": true, ".svn": true, ".hg": true, ".tox": true, ".mypy_cache": true, ".pytest_cache": true,
-	".gradle": true, "package cache": true, "recovery": true, ".cargo": true, ".rustup": true,
+// skipAnywhere are folder names that never hold anything worth listing:
+// Windows itself, version control, caches, and what package managers and
+// browsers unpack by the ten thousand.
+var skipAnywhere = set(`$recycle.bin|system volume information|$winreagent|$windows.~bt|$windows.~ws|windowsapps|winsxs|recovery|package cache|
+	windows kits|microsoft visual studio|reference assemblies|inetcache|steamapps|
+	.git|.svn|.hg|node_modules|bower_components|site-packages|__pycache__|.tox|.mypy_cache|.pytest_cache|.ruff_cache|.ipynb_checkpoints|
+	.gradle|.m2|.ivy2|.konan|.nuget|.cargo|.rustup|.bun|.npm|npm-cache|_cacache|.pnpm-store|.yarn|.pub-cache|.next|.nuxt|.turbo|.parcel-cache|.angular|.terraform|
+	cache_data|code cache|gpucache|shadercache|cachestorage|indexeddb|service worker|blob_storage`)
+
+// skipInside are names that only say something together with the folder above.
+var skipInside = set(`android/sdk|uv/cache|pip/cache|go/pkg|microsoft/windows|microsoft/edge|google/chrome|mozilla/firefox|bravesoftware/brave-browser`)
+
+func set(names string) map[string]bool {
+	m := map[string]bool{}
+	for _, n := range strings.Split(names, "|") {
+		m[strings.TrimSpace(n)] = true
+	}
+	return m
 }
 
-// Skip reports whether a folder should not be entered. depth is 0 for folders
-// at the top of a drive.
-func Skip(name string, depth int) bool {
-	n := strings.ToLower(name)
-	return skipAnywhere[n] || depth == 0 && (n == "windows" || n == "windows.old" || n == "perflogs" || n == "msocache")
+// Skip reports whether a folder should not be entered. parent is the name of
+// the one above it, or "" for folders at the top of a drive.
+func Skip(parent, name string) bool {
+	n, up := strings.ToLower(name), strings.ToLower(parent)
+	switch {
+	case skipAnywhere[n] || skipInside[up+"/"+n]:
+		return true
+	case up == "":
+		return n == "windows" || n == "windows.old" || n == "perflogs" || n == "msocache"
+	case n == "extensions":
+		return up[0] == '.' // .vscode and its relatives
+	case n == "pkgs":
+		return strings.Contains(up, "conda") || strings.Contains(up, "mamba") || strings.Contains(up, "miniforge")
+	}
+	return false
 }
 
 // SkipPath applies the same rules to a path from the file table. rel is
 // relative to the drive.
 func SkipPath(rel string) bool {
 	parts := strings.FieldsFunc(rel, func(r rune) bool { return r == '\\' || r == '/' })
-	for i := 0; i < len(parts)-1; i++ {
-		if Skip(parts[i], i) {
+	up := ""
+	for _, p := range parts[:max(0, len(parts)-1)] {
+		if Skip(up, p) {
 			return true
 		}
+		up = p
 	}
 	return false
 }
@@ -101,16 +125,14 @@ type Stats struct {
 	Files, Dirs atomic.Int64
 }
 
-// Walk looks through the roots. exclude names folders other sources cover.
-func Walk(ctx context.Context, roots, exclude []string, st *Stats) []Hit {
+// Walk looks through the roots. exclude names folders other sources cover. An
+// idle walk takes several times as long but only uses what others leave.
+func Walk(ctx context.Context, roots, exclude []string, idle bool, st *Stats) []Hit {
 	ex := map[string]bool{}
 	for _, e := range exclude {
 		ex[strings.ToLower(filepath.Clean(e))] = true
 	}
-	type dir struct {
-		path  string
-		depth int
-	}
+	type dir struct{ path, name string } // the name is empty for a root
 	var (
 		mu    sync.Mutex
 		cond  = sync.NewCond(&mu)
@@ -119,7 +141,7 @@ func Walk(ctx context.Context, roots, exclude []string, st *Stats) []Hit {
 		hits  []Hit
 	)
 	for _, r := range roots {
-		stack = append(stack, dir{r, 0})
+		stack = append(stack, dir{r, ""})
 	}
 	stop := context.AfterFunc(ctx, func() {
 		mu.Lock()
@@ -169,14 +191,14 @@ func Walk(ctx context.Context, roots, exclude []string, st *Stats) []Hit {
 			for _, e := range ents {
 				name := e.Name()
 				if e.IsDir() {
-					if Skip(name, d.depth) {
+					if Skip(d.name, name) {
 						continue
 					}
 					p := filepath.Join(d.path, name)
 					if len(ex) > 0 && ex[strings.ToLower(p)] {
 						continue
 					}
-					next = append(next, dir{p, d.depth + 1})
+					next = append(next, dir{p, name})
 					continue
 				}
 				if e.Type()&fs.ModeType != 0 || !Wanted([]byte(name), 1<<62) {
@@ -197,11 +219,14 @@ func Walk(ctx context.Context, roots, exclude []string, st *Stats) []Hit {
 		}
 	}
 	n := min(max(4, runtime.NumCPU()), 16)
+	if idle {
+		n = 2
+	}
 	busy = n
 	var wg sync.WaitGroup
 	for range n {
 		wg.Add(1)
-		go func() { defer wg.Done(); quietly(); work() }()
+		go func() { defer wg.Done(); Quietly(idle); work() }()
 	}
 	wg.Wait()
 	return hits

@@ -2,11 +2,13 @@ package scan
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -21,7 +23,10 @@ type pyEnv struct {
 	version string
 }
 
-func pythonEnvs(s *sys.System) []pyEnv {
+// pythonEnvs lists every copy of Python, wherever it came from.
+func pythonEnvs(s *sys.System) []pyEnv { return lastPythons.get(s, readPythons) }
+
+func readPythons(s *sys.System) []pyEnv {
 	var found []pyEnv
 	add := func(origin, version string, dirs ...string) {
 		for _, d := range dirs {
@@ -93,6 +98,44 @@ func pythonEnvs(s *sys.System) []pyEnv {
 		out = append(out, byDir[d])
 	}
 	return out
+}
+
+// pyScripts are the folders pip puts commands in. What lies there belongs to
+// a package that is in the list already.
+func pyScripts(s *sys.System) []string {
+	var out []string
+	for _, e := range pythonEnvs(s) {
+		out = append(out, filepath.Join(e.dir, "Scripts"))
+	}
+	out = append(out, glob(s.Roaming, "Python", "Python3*", "Scripts")...)
+	return append(out, glob(s.Local, "Packages", "PythonSoftwareFoundation.Python.*", "LocalCache", "local-packages", "Python3*", "Scripts")...)
+}
+
+// PyLauncher reports whether a program is one of the small files pip and uv
+// make for a command written in Python. Starting one, even to ask for its
+// version, loads Python and all that the command imports.
+func PyLauncher(exe string) bool {
+	if st, err := os.Stat(exe); err != nil || st.Size() > 2<<20 {
+		return false
+	}
+	if bytes.Contains(readSmall(exe, 2<<20), []byte("__main__.py")) {
+		return true
+	}
+	stem := strings.TrimSuffix(exe, filepath.Ext(exe))
+	return sys.Exists(stem + "-script.py")
+}
+
+// packageVersion reads the version of the package that a command in a Scripts
+// folder belongs to.
+func packageVersion(exe string, names []string) string {
+	for _, d := range subdirs(filepath.Join(filepath.Dir(filepath.Dir(exe)), "Lib", "site-packages")) {
+		stem, ok := strings.CutSuffix(d, ".dist-info")
+		n, v, _ := strings.Cut(stem, "-")
+		if ok && slices.Contains(names, catalog.NormPip(n)) {
+			return v
+		}
+	}
+	return ""
 }
 
 var reDigits = regexp.MustCompile(`\d+(\.\d+)+`)
@@ -176,9 +219,16 @@ func scanPython(_ context.Context, s *sys.System) ([]Item, error) {
 		}
 	}
 	for _, st := range uniq {
+		scripts := filepath.Join(filepath.Dir(st.dir), "Scripts")
+		if strings.EqualFold(filepath.Base(filepath.Dir(st.dir)), "Lib") {
+			scripts = filepath.Join(filepath.Dir(filepath.Dir(st.dir)), "Scripts")
+		}
 		items = append(items, sitePackages(st.dir, func(it *Item) {
 			it.x("python", st.exe)
 			it.fact("Installed in", st.env)
+			if t := catalog.Get(it.Tool); t != nil && sys.Exists(filepath.Join(scripts, t.Bin()+".exe")) {
+				it.x("scripts", scripts)
+			}
 			if st.origin == "conda" && it.X["installer"] == "conda" {
 				it.Source = "conda"
 				it.x("condaenv", filepath.Dir(st.exe))
@@ -269,6 +319,8 @@ func sitePackages(dir string, finish func(*Item)) []Item {
 		it.Size = recordSize(filepath.Join(info, "RECORD"))
 		if t := catalog.Pip(it.Name); t != nil && !it.Dep {
 			it.use(t)
+			it.Tags += " " + it.Name
+			it.Name = t.Name
 		}
 		if finish != nil {
 			finish(&it)
@@ -334,8 +386,8 @@ func scanPyTools(_ context.Context, s *sys.System) ([]Item, error) {
 		var size int64
 		for _, p := range sitePackages(filepath.Join(j.dir, "Lib", "site-packages"), nil) {
 			size += p.Size
-			if catalog.NormPip(p.Name) == norm {
-				it.Name, it.Version, it.Blurb, it.Web = p.Name, p.Version, p.Blurb, p.Web
+			if catalog.NormPip(p.X["pkg"]) == norm {
+				it.Name, it.Version, it.Blurb, it.Web = p.X["pkg"], p.Version, p.Blurb, p.Web
 			}
 		}
 		if it.Version == "" {

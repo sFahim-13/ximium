@@ -89,7 +89,9 @@ type App struct {
 	sizes  map[string]sizeEntry
 
 	driveMu   sync.Mutex
-	driveStop context.CancelFunc
+	driveStop context.CancelFunc // nil when no search is running
+	driveIdle bool
+	driveRun  int
 
 	icons sync.Map
 	gpus  []GPU
@@ -145,18 +147,34 @@ func (a *App) Start(ctx context.Context) {
 	go func() {
 		a.Eng.Scan(ctx)
 		a.wake()
-		d := scan.LoadDrives(a.Sys)
 		a.Eng.Scan(ctx, "files")
 		go a.watchLoop(ctx)
 		go a.sizeLoop(ctx)
 		go a.probeVersions(ctx)
-		if a.settings().Drives && time.Since(time.Unix(d.At, 0)) > 24*time.Hour {
-			_ = a.scanDrives(false)
-		}
-		if a.settings().Updates && time.Since(time.Unix(a.updatesAt(), 0)) > 6*time.Hour {
-			a.checkUpdates(ctx)
-		}
+		a.daily(ctx)
 	}()
+}
+
+// daily searches the drives and looks for updates once a day, for as long as
+// Yapp is open.
+func (a *App) daily(ctx context.Context) {
+	due := func(at int64) bool {
+		d := time.Since(time.Unix(at, 0))
+		return d > 24*time.Hour || d < -time.Hour // the clock was wrong
+	}
+	for {
+		if a.settings().Drives && due(scan.LoadDrives(a.Sys).At) {
+			a.scanDrives(false, true)
+		}
+		if a.settings().Updates && due(a.updatesAt()) {
+			a.checkUpdates(ctx, true)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(time.Hour):
+		}
+	}
 }
 
 // Close saves what is worth keeping.
@@ -318,15 +336,21 @@ func (a *App) find(id string) (scan.Item, error) {
 }
 
 // scanDrives looks through every drive. With admin it reads the file tables,
-// which is much faster but makes Windows ask for permission.
-func (a *App) scanDrives(admin bool) error {
+// which is much faster but makes Windows ask for permission. An idle search is
+// one nobody is waiting for.
+func (a *App) scanDrives(admin, idle bool) {
 	a.driveMu.Lock()
 	if a.driveStop != nil {
-		a.driveMu.Unlock()
-		return nil // already at it
+		if idle || !a.driveIdle {
+			a.driveMu.Unlock()
+			return // already at it
+		}
+		a.driveStop() // somebody is waiting now, so start again at full speed
 	}
 	ctx, cancel := context.WithCancel(a.ctx)
-	a.driveStop = cancel
+	a.driveRun++
+	run := a.driveRun
+	a.driveStop, a.driveIdle = cancel, idle
 	a.driveMu.Unlock()
 	go func() {
 		a.Emit("drives", map[string]any{"busy": true})
@@ -335,7 +359,7 @@ func (a *App) scanDrives(admin bool) error {
 		if admin {
 			d, err = a.readTables(ctx)
 		} else {
-			d = scan.WalkDrives(ctx, a.Sys)
+			d = scan.WalkDrives(ctx, a.Sys, idle)
 		}
 		stopped := ctx.Err() != nil
 		cancel()
@@ -344,6 +368,10 @@ func (a *App) scanDrives(admin bool) error {
 			a.Eng.Scan(a.ctx, "files")
 		}
 		a.driveMu.Lock()
+		if a.driveRun != run {
+			a.driveMu.Unlock()
+			return // another search took over
+		}
 		a.driveStop = nil
 		a.driveMu.Unlock()
 		a.Emit("drives", a.driveInfo())
@@ -351,7 +379,6 @@ func (a *App) scanDrives(admin bool) error {
 			a.notice("error", "The drives could not be read", err.Error(), "")
 		}
 	}()
-	return nil
 }
 
 func (a *App) stopDrives() {

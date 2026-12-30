@@ -27,8 +27,8 @@ func Reveal(path string) error {
 
 func Launch(exe string, _ []string) error { log.Println("launch", exe); return nil }
 
-func Terminal(dir string, _ []string, cmd []string) error {
-	log.Println("terminal in", dir, CommandLine(cmd))
+func Terminal(dir string, _ []string, t Tab) error {
+	log.Println("terminal in", dir, t.line())
 	return nil
 }
 

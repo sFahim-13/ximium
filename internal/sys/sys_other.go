@@ -111,6 +111,8 @@ func Fake(root string) *System {
 		filepath.Join(home, ".local", "bin"),
 		filepath.Join(home, ".bun", "bin"),
 		filepath.Join(root, "tools"),
+		filepath.Join(s.Local, "Programs", "Python", "Python311", "Scripts"),
+		filepath.Join(s.Local, "Android", "Sdk", "platform-tools"),
 		os.Getenv("PATH"),
 	}, string(os.PathListSeparator))}
 	for _, k := range []string{"HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS", "LANG", "YAPP_FAKE_PACE", "OLLAMA_HOST"} {

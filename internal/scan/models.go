@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -198,59 +199,72 @@ type modelPath struct {
 	when int64
 }
 
+// modelGroup is the files that make up one model.
+type modelGroup struct {
+	main  modelPath // the file to read
+	name  string    // its name without the number of the part
+	title string    // what to call the model, if its files do not say
+	repo  string    // organisation/name on Hugging Face
+	dir   string    // the folder that is the model, if it has one of its own
+	parts int
+	of    int
+	size  int64
+	paths []string
+}
+
 // modelItems turns model files into items, joining the parts of split models.
 func modelItems(files []modelPath, source string) []Item {
-	type group struct {
-		first modelPath
-		name  string
-		parts int
-		of    int
-		size  int64
-		paths []string
-	}
-	groups := map[string]*group{}
+	groups := map[string]*modelGroup{}
 	var keys []string
+	var series map[string]set
+	if source == "file" {
+		series = numbered(files)
+	}
 	for _, f := range files {
 		name := filepath.Base(f.path)
 		stem, i, n, ext, ok := modelfile.Shard(name)
+		g := modelGroup{main: f, name: name, of: n}
 		key := f.path
 		if ok {
-			key = filepath.Join(filepath.Dir(f.path), stem+ext)
-			name = stem + ext
+			g.name = stem + ext
+			key = filepath.Join(filepath.Dir(f.path), g.name)
 		}
-		g := groups[key]
-		if g == nil {
-			g = &group{first: f, name: name, of: n}
-			groups[key] = g
+		if source == "file" {
+			if dir, repo := hubFolder(f.path); repo != "" {
+				_, g.title, _ = strings.Cut(repo, "/")
+				key, g.dir, g.repo, g.title, g.of = dir, dir, repo, first(g.title, repo), 0
+			} else if t := series[f.path]; t.key != "" {
+				key, g.title, g.of = t.key, t.title, 0
+			}
+		}
+		have := groups[key]
+		if have == nil {
+			have = &g
+			groups[key] = have
 			keys = append(keys, key)
+		} else if i == 1 || i == 0 && f.size > have.main.size {
+			have.main, have.name = f, g.name
 		}
-		if i == 1 {
-			g.first = f
-		}
-		g.parts++
-		g.size += f.size
-		g.paths = append(g.paths, f.path)
+		have.parts++
+		have.size += f.size
+		have.paths = append(have.paths, f.path)
 	}
 	sort.Strings(keys)
 	return gather(keys, func(k string) []Item {
 		g := groups[k]
 		var info modelfile.Info
-		if !onlineOnly(g.first.path) {
-			info, _ = modelfile.Read(g.first.path)
+		if !onlineOnly(g.main.path) {
+			info, _ = modelfile.Read(g.main.path)
 		}
 		stem := strings.TrimSuffix(g.name, filepath.Ext(g.name))
-		it := Item{ID: source + ":" + short(k), Kind: catalog.Model, Name: stem, Source: source, Path: g.first.path, Size: g.size, When: g.first.when}
-		generic := false
-		switch strings.ToLower(stem) {
-		case "model", "pytorch_model", "diffusion_pytorch_model", "model_quantized", "adapter_model", "consolidated":
-			generic = true
-			it.Name = filepath.Base(filepath.Dir(g.first.path))
+		it := Item{ID: source + ":" + short(k), Kind: catalog.Model, Name: first(g.title, modelTitle(stem, filepath.Dir(g.main.path))), Source: source, Path: first(g.dir, g.main.path), Size: g.size, When: g.main.when}
+		if g.repo != "" {
+			it.Web = "https://huggingface.co/" + g.repo
+			it.Publisher, _, _ = strings.Cut(g.repo, "/")
+			it.Tags = g.repo
 		}
-		it.Brand = modelfile.Brand(it.Name)
-		if it.Brand == "" {
-			it.Brand = modelfile.Brand(info.Arch)
-		}
-		kind := first(info.Kind, folderKind(g.first.path))
+		it.Brand = first(modelfile.Brand(it.Name), modelfile.Brand(info.Arch))
+		kind := first(info.Kind, folderKind(g.main.path))
 		if kind == "" && strings.HasPrefix(strings.ToLower(stem), "mmproj") {
 			kind = "Vision projector"
 		}
@@ -266,14 +280,124 @@ func modelItems(files []modelPath, source string) []Item {
 		it.fact("Format", first(info.Format, strings.ToUpper(strings.TrimPrefix(filepath.Ext(g.name), "."))))
 		if g.of > 1 {
 			it.fact("Files", strconv.Itoa(g.parts)+" of "+strconv.Itoa(g.of))
+		} else if g.parts > 1 {
+			it.fact("Files", strconv.Itoa(g.parts))
 		}
-		if generic {
+		if it.Name != stem {
 			it.Tags += " " + g.name
+		}
+		if g.dir != "" {
+			g.paths = []string{g.dir}
 		}
 		b, _ := json.Marshal(g.paths)
 		it.x("files", string(b))
 		return []Item{it}
 	})
+}
+
+// hubFolder recognises the layout of Hugging Face's cache in other places:
+// ...\models--org--name\snapshots\<commit>\file.
+func hubFolder(p string) (dir, repo string) {
+	for d := filepath.Dir(p); d != filepath.Dir(d); d = filepath.Dir(d) {
+		if n, ok := strings.CutPrefix(filepath.Base(d), "models--"); ok && n != "" {
+			return d, strings.Replace(n, "--", "/", 1)
+		}
+	}
+	return "", ""
+}
+
+var reNumber = regexp.MustCompile(`\d+`)
+
+// set is a series of files with a row of its own.
+type set struct{ key, title string }
+
+// numbered finds series such as 001.safetensors to 075.safetensors. They are
+// pieces of one thing, so they share a row.
+func numbered(files []modelPath) map[string]set {
+	type key struct {
+		dir, text string
+		digits    int
+	}
+	sets := map[key][]string{}
+	for _, f := range files {
+		name := filepath.Base(f.path)
+		stem := strings.TrimSuffix(name, filepath.Ext(name))
+		if at := reNumber.FindAllStringIndex(stem, 2); len(at) == 1 && at[0][1]-at[0][0] > 1 {
+			k := key{filepath.Dir(f.path), stem[:at[0][0]] + "*" + stem[at[0][1]:] + strings.ToLower(filepath.Ext(name)), at[0][1] - at[0][0]}
+			sets[k] = append(sets[k], f.path)
+		}
+	}
+	out := map[string]set{}
+	for k, l := range sets {
+		text := strings.TrimSuffix(k.text, filepath.Ext(k.text))
+		if len(l) < 3 || len(l) < 8 && text != "*" {
+			continue
+		}
+		name := strings.Trim(strings.Replace(text, "*", "", 1), " -_.")
+		switch strings.ToLower(name) {
+		case "", "epoch", "step", "steps", "iter", "ckpt", "checkpoint", "layer", "shard", "part", "chunk", "model", "weights":
+			name = folderTitle(k.dir)
+		}
+		for _, p := range l {
+			out[p] = set{filepath.Join(k.dir, k.text), first(name, text)}
+		}
+	}
+	return out
+}
+
+var (
+	// Names that say what a file is for, not which model it is.
+	rePlainModel = regexp.MustCompile(`(?i)^(model|pytorch_model|diffusion_pytorch_model|adapter_model|consolidated|weights)([-_.](q\d\w*|quantized|fp16|fp32|bf16|f16|f32|int8|int4|uint8|bnb4|ema|non_ema|\d+))*$`)
+	rePiece      = regexp.MustCompile(`(?i)^(unet|vae|encoder|decoder|text_encoder|transformer|vocoder)(_\d|_model|_merged)*$`)
+	reProjector  = regexp.MustCompile(`(?i)^mmproj([-_.](model|f16|f32|bf16|fp16|q8_0|q4_0))*$`)
+	reCommit     = regexp.MustCompile(`^[0-9a-f]{20,64}$`)
+)
+
+// modelTitle is a name for a model file: its own, or that of the folder when
+// the file is only called model.safetensors.
+func modelTitle(stem, dir string) string {
+	low := strings.ToLower(stem)
+	switch {
+	case reProjector.MatchString(stem):
+		if t := folderTitle(dir); t != "" {
+			return t + " (vision)"
+		}
+	case rePlainModel.MatchString(stem):
+		return first(folderTitle(dir), stem)
+	case low == "best" || low == "last" || low == "final" || low == "latest" || rePiece.MatchString(stem):
+		if t := folderTitle(dir); t != "" && !strings.HasSuffix(t, ")") {
+			return t + " (" + strings.ReplaceAll(low, "_", " ") + ")"
+		}
+	case strings.EqualFold(filepath.Base(dir), "whisper") && !strings.Contains(low, "whisper"):
+		return "Whisper " + stem
+	}
+	return stem
+}
+
+// folderTitle names a model after the folder it lies in, looking past folders
+// that only say how it is stored. Parts of a pipeline keep their role.
+func folderTitle(dir string) string {
+	role := ""
+	for d, up := dir, 0; d != filepath.Dir(d) && up < 5; d, up = filepath.Dir(d), up+1 {
+		n := filepath.Base(d)
+		switch l := strings.ToLower(n); l {
+		case "onnx", "snapshots", "blobs", "main", "weights", "model", "models", "checkpoint", "checkpoints", "fp16", "fp32", "int8", "gguf", "safetensors",
+			"pytorch", "original", "files", "latest", "final", "assets", "resources", "resource", "data", "bin", "lib", "ckpt", "ckpts", "pretrained", "pretrained_models":
+			continue
+		case "unet", "vae", "transformer", "transformer_2", "text_encoder", "text_encoder_2", "text_encoder_3", "image_encoder", "prior", "decoder", "encoder", "vocoder", "refiner":
+			role = first(role, strings.ReplaceAll(l, "_", " "))
+			continue
+		default:
+			if reCommit.MatchString(l) {
+				continue
+			}
+		}
+		if role != "" {
+			return n + " (" + role + ")"
+		}
+		return n
+	}
+	return ""
 }
 
 // folderKind reads the job of a model off the folder image tools put it in.

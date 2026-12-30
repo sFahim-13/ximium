@@ -151,8 +151,8 @@ func dotnetTools(s *sys.System) []Item {
 // Editors that keep extensions the way VS Code does.
 var editors = []struct{ dir, name, cmd string }{
 	{".vscode", "VS Code", "code"}, {".vscode-insiders", "VS Code Insiders", "code-insiders"},
-	{".cursor", "Cursor", "cursor"}, {".windsurf", "Windsurf", "windsurf"},
-	{".antigravity", "Antigravity", "antigravity"}, {".antigravity-ide", "Antigravity", "antigravity"},
+	{".cursor", "Cursor", "cursor"}, {".devin", "Devin Desktop", "devin-desktop"}, {".windsurf", "Windsurf", "windsurf"},
+	{".antigravity", "Antigravity", "antigravity"}, {".antigravity-ide", "Antigravity IDE", "antigravity-ide"},
 	{".trae", "Trae", "trae"}, {".kiro", "Kiro", "kiro"}, {".vscode-oss", "VSCodium", "codium"},
 }
 

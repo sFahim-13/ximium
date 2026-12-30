@@ -31,7 +31,7 @@ func TestWalk(t *testing.T) {
 	}
 	put(t, root, "tiny/t.onnx", 10)
 	var st Stats
-	hits := Walk(context.Background(), []string{root}, []string{filepath.Join(root, "KNOWN")}, &st)
+	hits := Walk(context.Background(), []string{root}, []string{filepath.Join(root, "KNOWN")}, false, &st)
 	var got []string
 	for _, h := range hits {
 		r, _ := filepath.Rel(root, h.Path)
@@ -47,6 +47,19 @@ func TestWalk(t *testing.T) {
 	}
 }
 
+func TestSkip(t *testing.T) {
+	for _, p := range []string{`Users\a\.vscode\extensions\x`, `Users\a\AppData\Local\uv\cache\x`, `Tools\Miniconda3\pkgs\x`, `Users\a\AppData\Local\Android\Sdk\x`, `X\Windows Kits\y`, `Windows\x`} {
+		if !SkipPath(p) {
+			t.Error("went into", p)
+		}
+	}
+	for _, p := range []string{`extensions\x`, `ComfyUI\extensions\x`, `ai\cache\x`, `Android\models\x`, `pkgs\x`, `x.gguf`, ``} {
+		if SkipPath(p) {
+			t.Error("left out", p)
+		}
+	}
+}
+
 func TestStops(t *testing.T) {
 	root := t.TempDir()
 	for i := 0; i < 200; i++ {
@@ -55,20 +68,20 @@ func TestStops(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	done := make(chan bool)
-	go func() { Walk(ctx, []string{root}, nil, &Stats{}); close(done) }()
+	go func() { Walk(ctx, []string{root}, nil, true, &Stats{}); close(done) }()
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("did not stop")
 	}
-	Walk(context.Background(), nil, nil, &Stats{})
-	Walk(context.Background(), []string{filepath.Join(root, "missing")}, nil, &Stats{})
+	Walk(context.Background(), nil, nil, false, &Stats{})
+	Walk(context.Background(), []string{filepath.Join(root, "missing")}, nil, false, &Stats{})
 }
 
 func BenchmarkUsr(b *testing.B) {
 	for b.Loop() {
 		var st Stats
-		Walk(context.Background(), []string{"/usr", "/opt"}, nil, &st)
+		Walk(context.Background(), []string{"/usr", "/opt"}, nil, false, &st)
 		b.ReportMetric(float64(st.Files.Load()), "files")
 	}
 }

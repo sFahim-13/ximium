@@ -2,7 +2,10 @@
 // pages, folders and terminals, the Recycle Bin, and program icons.
 package shell
 
-import "strings"
+import (
+	"sort"
+	"strings"
+)
 
 // quote wraps an argument for cmd.exe.
 func quote(s string) string {
@@ -19,6 +22,27 @@ func CommandLine(cmd []string) string {
 		q[i] = quote(c)
 	}
 	return strings.Join(q, " ")
+}
+
+// Tab is what a terminal shows.
+type Tab struct {
+	Cmd  []string
+	Note string // printed before it starts
+	// Set holds variables the command must see. Windows Terminal may give its
+	// tabs an environment of its own, so the prompt itself sets these.
+	Set map[string]string
+}
+
+func (t Tab) line() string {
+	var parts []string
+	for k, v := range t.Set {
+		parts = append(parts, "set "+k+"="+v)
+	}
+	sort.Strings(parts)
+	if t.Note != "" {
+		parts = append(parts, "echo "+t.Note)
+	}
+	return strings.Join(append(parts, CommandLine(t.Cmd)), "& ")
 }
 
 // SplitCommand separates a registry command such as

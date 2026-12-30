@@ -13,6 +13,7 @@ import (
 	"yapp/internal/proc"
 	"yapp/internal/scan"
 	"yapp/internal/sys"
+	"yapp/internal/walk"
 )
 
 // Folder sizes and some version numbers take a while to work out, so they are
@@ -21,11 +22,20 @@ type sizeEntry struct {
 	Stamp   int64  `json:"t"`
 	Size    int64  `json:"s,omitempty"`
 	Version string `json:"v,omitempty"`
+	Asked   int    `json:"a,omitempty"` // the program was asked for its version, in this way
 }
+
+// asking goes up when answers are understood differently from before.
+const asking = 2
 
 func (a *App) loadSizes() {
 	if b, err := os.ReadFile(a.file("sizes.json")); err == nil {
 		_ = json.Unmarshal(b, &a.sizes)
+	}
+	for id, e := range a.sizes {
+		if e.Version != "" && e.Asked != asking {
+			delete(a.sizes, id)
+		}
 	}
 	if a.sizes == nil {
 		a.sizes = map[string]sizeEntry{}
@@ -58,13 +68,24 @@ func (a *App) sizeable(it *scan.Item) bool {
 		if it.Size != 0 || it.Path == "" {
 			return false
 		}
-		for _, d := range []string{a.Sys.ProgramFiles, a.Sys.ProgramFiles86, filepath.Join(a.Sys.Local, "Programs"), a.Sys.Local} {
-			if sys.Under(it.Path, d) && !sys.SamePath(it.Path, d) {
-				return true
-			}
-		}
+		return a.ownFolder(it.Path)
 	}
 	return false
+}
+
+// ownFolder reports whether a folder can be taken for a program's own: not the
+// top of a drive, nor a place where many things live side by side.
+func (a *App) ownFolder(p string) bool {
+	if len(filepath.Clean(p)) < 4 || filepath.Dir(p) == p || sys.Under(p, a.Sys.SystemRoot) || sys.Under(a.Sys.Home, p) || sys.Under(a.Sys.ProgramData, p) {
+		return false
+	}
+	for _, d := range []string{a.Sys.ProgramFiles, a.Sys.ProgramFiles86, a.Sys.ProgramData, a.Sys.Local, a.Sys.Roaming, filepath.Join(a.Sys.Local, "Programs"),
+		filepath.Join(a.Sys.ProgramFiles, "Common Files"), filepath.Join(a.Sys.ProgramFiles86, "Common Files"), filepath.Join(a.Sys.Home, "Desktop"), filepath.Join(a.Sys.Home, "Documents"), filepath.Join(a.Sys.Home, "Downloads")} {
+		if sys.SamePath(p, d) {
+			return false
+		}
+	}
+	return true
 }
 
 // fillSizes puts remembered sizes and versions into fresh results.
@@ -97,18 +118,20 @@ func (a *App) fillSizes(items []scan.Item) {
 func (a *App) sizeLoop(ctx context.Context) {
 	for {
 		n := 0
-		for _, it := range a.Eng.Items() {
+		items := a.Eng.Items()
+		for i := range items {
+			it := &items[i]
 			if ctx.Err() != nil {
 				return
 			}
-			if !a.sizeable(&it) {
+			if !a.sizeable(it) {
 				continue
 			}
 			at := stamp(it.Path)
 			a.sizeMu.Lock()
 			e, ok := a.sizes[it.ID]
 			a.sizeMu.Unlock()
-			if at == 0 || ok && e.Stamp == at {
+			if at == 0 || ok && e.Stamp == at || it.Source == "windows" && crowded(items, i) {
 				continue
 			}
 			size := folderSize(ctx, it.Path)
@@ -131,6 +154,17 @@ func (a *App) sizeLoop(ctx context.Context) {
 	}
 }
 
+// crowded reports whether other programs live in the folder of one, so that
+// its size would say nothing about this one.
+func crowded(items []scan.Item, i int) bool {
+	for j := range items {
+		if j != i && items[j].Source == "windows" && sys.Under(items[j].Path, items[i].Path) {
+			return true
+		}
+	}
+	return false
+}
+
 func (a *App) setSize(id string, e sizeEntry) {
 	a.sizeMu.Lock()
 	a.sizes[id] = e
@@ -144,7 +178,16 @@ func (a *App) setSize(id string, e sizeEntry) {
 	a.Emit("patch", map[string]any{"id": id, "size": e.Size, "version": e.Version})
 }
 
-func folderSize(ctx context.Context, dir string) (sum int64) {
+func folderSize(ctx context.Context, dir string) int64 {
+	sum := make(chan int64)
+	go func() {
+		walk.Quietly(false)
+		sum <- addUp(ctx, dir)
+	}()
+	return <-sum
+}
+
+func addUp(ctx context.Context, dir string) (sum int64) {
 	if real, err := filepath.EvalSymlinks(dir); err == nil {
 		dir = real
 	}
@@ -167,31 +210,68 @@ func folderSize(ctx context.Context, dir string) (sum int64) {
 	return
 }
 
-var reVersion = regexp.MustCompile(`\d+\.\d+(\.\d+)*([-+.][0-9A-Za-z.]+)?`)
-
 // probeVersions asks a few well-known tools for their version when their file
-// does not carry one.
+// does not carry one. Each copy is asked once, whatever it answers.
 func (a *App) probeVersions(ctx context.Context) {
+	n := 0
 	for _, it := range a.Eng.Items() {
-		if it.Version != "" || it.X["probe"] == "" || it.X["exe"] == "" || ctx.Err() != nil {
+		exe := it.X["exe"]
+		if it.Version != "" || it.X["probe"] == "" || exe == "" || ctx.Err() != nil {
 			continue
 		}
-		v := a.askVersion(ctx, it.X["exe"], it.X["probe"])
-		if v != "" {
-			a.setSize(it.ID, sizeEntry{Stamp: stamp(it.X["exe"]), Size: it.Size, Version: v})
+		at := stamp(exe)
+		a.sizeMu.Lock()
+		e, ok := a.sizes[it.ID]
+		a.sizeMu.Unlock()
+		if ok && e.Stamp == at && e.Asked == asking || scan.PyLauncher(exe) {
+			continue
+		}
+		v := a.askVersion(ctx, exe, it.X["probe"])
+		if ctx.Err() == nil {
+			a.setSize(it.ID, sizeEntry{Stamp: at, Size: it.Size, Version: v, Asked: asking})
+			n++
 		}
 	}
-	a.saveSizes()
+	if n > 0 {
+		a.saveSizes()
+	}
 }
 
-func (a *App) askVersion(ctx context.Context, exe, arg string) string {
+// askVersion runs a program with --version or the like: out of sight, after
+// everything else on the PC, and with no graphics card to be found.
+func (a *App) askVersion(ctx context.Context, exe, arg string) (v string) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	v := ""
-	_ = proc.Run(ctx, proc.Job{Exe: exe, Args: strings.Fields(arg), Env: a.Sys.Environ(nil), Dir: a.Sys.Home, Line: func(s string, _ bool) {
-		if v == "" {
-			v = reVersion.FindString(s)
+	first := true
+	_ = proc.Run(ctx, proc.Job{Exe: exe, Args: strings.Fields(arg), Env: a.Sys.Environ(gpuOff), Dir: a.Sys.Home, Low: true, Line: func(s string, _ bool) {
+		if first { // later lines name compilers and libraries
+			first, v = false, versionIn(s)
 		}
 	}})
+	return v
+}
+
+var (
+	reVersion   = regexp.MustCompile(`\d+\.\d+(\.\d+)*([-+.][0-9A-Za-z.]+)?`)
+	reAfterWord = regexp.MustCompile(`(?i)\bversion[ :]+"?v?([^\s",]+)`)
+	reBuildDate = regexp.MustCompile(`^(\d{4}-\d\d-\d\d|N-\d+)\b`) // FFmpeg between releases
+)
+
+// versionIn finds the version in the line a program answers with.
+func versionIn(line string) string {
+	text := line
+	if m := reAfterWord.FindStringSubmatch(line); m != nil {
+		text = m[1]
+		if d := reBuildDate.FindString(text); d != "" {
+			return d
+		}
+	}
+	v := reVersion.FindString(text)
+	if v == "" && text != line && strings.Trim(text, "0123456789") == "" {
+		v = text // Java says just 25
+	}
+	for _, build := range []string{".windows.", "-essentials", "-full"} { // Git, FFmpeg
+		v, _, _ = strings.Cut(v, build)
+	}
 	return v
 }

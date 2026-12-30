@@ -106,7 +106,7 @@ func Match(items []scan.Item, ps []proc.Proc, ls []proc.Listener, cpu map[int]fl
 			exes[lower(it.X["exe"])] = i
 			continue
 		case "pip":
-			for _, n := range []string{it.X["pkg"], runBin(t)} {
+			for _, n := range []string{it.X["pkg"], t.Bin()} {
 				if n != "" {
 					pyTools[lower(it.X["python"])+"\x00"+catalog.NormPip(n)] = i
 				}
@@ -252,13 +252,6 @@ func Match(items []scan.Item, ps []proc.Proc, ls []proc.Listener, cpu map[int]fl
 	}
 	sort.Slice(others, func(a, b int) bool { return others[a].Ports[0] < others[b].Ports[0] })
 	return out, others
-}
-
-func runBin(t *catalog.Tool) string {
-	if t.Run != nil {
-		return t.Run.Bin
-	}
-	return strings.Split(t.Cmd+" ", " ")[0]
 }
 
 func add(st *State, p proc.Proc, cpu float64, ls []proc.Listener) {

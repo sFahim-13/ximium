@@ -149,8 +149,9 @@ func ollamaRemote(ctx context.Context, model string) (string, error) {
 	return v.Config.Digest, err
 }
 
-// checkUpdates asks the registries what is new. It installs nothing.
-func (a *App) checkUpdates(ctx context.Context) {
+// checkUpdates asks the registries what is new. It installs nothing. A silent
+// check says nothing when there is no internet.
+func (a *App) checkUpdates(ctx context.Context, silent bool) {
 	a.upMu.Lock()
 	if a.updates.busy {
 		a.upMu.Unlock()
@@ -208,9 +209,10 @@ func (a *App) checkUpdates(ctx context.Context) {
 	}
 	b, _ := json.Marshal(a.updates)
 	a.upMu.Unlock()
-	if offline {
+	if offline && !silent {
 		a.notice("error", "Could not check for updates", "The package registries did not answer. Check the internet connection.", "")
-	} else {
+	}
+	if !offline {
 		_ = scan.WriteFile(a.file("updates.json"), b)
 	}
 	a.Emit("updates", a.updateInfo())

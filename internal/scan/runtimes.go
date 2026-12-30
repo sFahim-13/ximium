@@ -1,7 +1,9 @@
 package scan
 
 import (
+	"bufio"
 	"context"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -76,8 +78,16 @@ func scanRuntimes(_ context.Context, s *sys.System) ([]Item, error) {
 	}
 	for _, t := range subdirs(filepath.Join(rh, "toolchains")) {
 		d := filepath.Join(rh, "toolchains", t)
-		v, _, _ := strings.Cut(t, "-")
-		it := add("rust:"+t, "Rust", v, "rustup", "rust", d)
+		name, v := "Rust "+t, ""
+		switch channel, _, _ := strings.Cut(t, "-"); channel { // of stable-x86_64-pc-windows-msvc
+		case "stable", "beta", "nightly":
+			name, v = "Rust "+channel, rustVersion(d)
+		default:
+			if t[0] >= '0' && t[0] <= '9' {
+				name, v = "Rust", channel
+			}
+		}
+		it := add("rust:"+t, name, v, "rustup", "rust", d)
 		it.Blurb, it.Web, it.Tags = "Rust toolchain", "https://www.rust-lang.org", "cargo rustc "+t
 	}
 
@@ -124,7 +134,7 @@ func scanRuntimes(_ context.Context, s *sys.System) ([]Item, error) {
 		{"java", "Java", "openjdk", "https://openjdk.org", "jre jdk", "java", "-version"},
 		{"nvcc", "CUDA compiler", "nvidia", "https://developer.nvidia.com/cuda-toolkit", "cuda nvidia gpu", "nvidia cuda", ""},
 		{"cmake", "CMake", "", "https://cmake.org", "build", "cmake", "--version"},
-		{"adb", "Android platform tools", "android", "https://developer.android.com/tools/releases/platform-tools", "adb android", "android", "--version"},
+		{"adb", "Android platform tools", "android", "https://developer.android.com/tools/releases/platform-tools", "adb android", "android sdk platform-tools", "--version"},
 	} {
 		p := s.Which(x.cmd)
 		if p == "" || !strings.EqualFold(filepath.Ext(p), ".exe") || s.Windows && sys.Under(p, s.SystemRoot) || sys.IsStoreStub(p) {
@@ -156,10 +166,39 @@ func scanRuntimes(_ context.Context, s *sys.System) ([]Item, error) {
 			v, _, _ := strings.Cut(string(readSmall(filepath.Join(filepath.Dir(filepath.Dir(p)), "VERSION"), 4096)), "\n")
 			it.Version = strings.TrimPrefix(strings.TrimSpace(v), "go")
 		}
+		if x.cmd == "adb" { // its own number is that of the protocol
+			headers2(filepath.Join(filepath.Dir(p), "source.properties"), func(k, v string) {
+				if k == "Pkg.Revision" {
+					it.Version = v
+				}
+			})
+		}
 		it.x("exe", p)
-		it.x("probe", x.ask) // how to ask the program itself if the file does not say
+		if !PyLauncher(p) {
+			it.x("probe", x.ask) // how to ask the program itself if the file does not say
+		}
 	}
 	return out, nil
+}
+
+// rustVersion reads what a channel such as "stable" stands for at the moment.
+func rustVersion(toolchain string) string {
+	f, err := os.Open(filepath.Join(toolchain, "lib", "rustlib", "multirust-channel-manifest.toml"))
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 16<<10), 1<<20)
+	for in := false; sc.Scan(); {
+		line := strings.TrimSpace(sc.Text())
+		if strings.HasPrefix(line, "[") {
+			in = line == "[pkg.rustc]" || line == "[pkg.rust]"
+		} else if k, v, ok := strings.Cut(line, "="); in && ok && strings.TrimSpace(k) == "version" {
+			return reDigits.FindString(v) // "1.92.0 (ded5c06cf 2026-12-08)"
+		}
+	}
+	return ""
 }
 
 // headers2 reads KEY=value files.

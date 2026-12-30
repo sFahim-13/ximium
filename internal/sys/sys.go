@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Drive is one mounted volume.
@@ -51,6 +52,15 @@ type System struct {
 
 	mu  sync.RWMutex
 	env map[string]string // upper-case name -> value
+
+	pathMu sync.Mutex
+	path   []pathDir // what the folders on PATH hold, see pathFiles
+	pathAt time.Time
+}
+
+type pathDir struct {
+	dir   string
+	files map[string]bool // lower-case names; nil when the folder cannot be read
 }
 
 // DriveList returns the drives as last seen.
@@ -69,6 +79,9 @@ func (s *System) SetEnv(m map[string]string) {
 	s.mu.Lock()
 	s.env = up
 	s.mu.Unlock()
+	s.pathMu.Lock()
+	s.pathAt = time.Time{}
+	s.pathMu.Unlock()
 }
 
 // Env returns one variable from the current environment snapshot.
@@ -129,14 +142,58 @@ func (s *System) PathDirs() []string {
 	return out
 }
 
+// pathFiles lists the folders on PATH, at most once a second. A scan looks for
+// dozens of programs, most of which are not there, and asking Windows for each
+// name in each folder takes far longer than reading the folders.
+func (s *System) pathFiles() []pathDir {
+	s.pathMu.Lock()
+	defer s.pathMu.Unlock()
+	if s.path != nil && time.Since(s.pathAt) < time.Second {
+		return s.path
+	}
+	dirs := s.PathDirs()
+	all := make([]pathDir, len(dirs))
+	var wg sync.WaitGroup
+	for i, d := range dirs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			all[i].dir = d
+			f, err := os.Open(d)
+			if err != nil {
+				if os.IsNotExist(err) {
+					all[i].files = map[string]bool{}
+				}
+				return
+			}
+			defer f.Close()
+			names, err := f.Readdirnames(-1)
+			if err != nil {
+				return
+			}
+			m := make(map[string]bool, len(names))
+			for _, n := range names {
+				m[strings.ToLower(n)] = true
+			}
+			all[i].files = m
+		}()
+	}
+	wg.Wait()
+	s.path, s.pathAt = all, time.Now()
+	return all
+}
+
 // Which finds a program on PATH. A name that already ends in .exe, .cmd or
 // .bat is looked up as is; otherwise the usual extensions are tried in order.
 func (s *System) Which(names ...string) string {
-	dirs := s.PathDirs()
+	dirs := s.pathFiles()
 	for _, n := range names {
 		for _, d := range dirs {
 			for _, f := range s.candidates(n) {
-				p := filepath.Join(d, f)
+				if d.files != nil && !d.files[strings.ToLower(f)] {
+					continue
+				}
+				p := filepath.Join(d.dir, f)
 				st, err := os.Stat(p)
 				if err != nil || st.IsDir() {
 					continue

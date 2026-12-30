@@ -10,3 +10,5 @@ func FileVersion(path string) string {
 }
 
 func indirectString(string) string { return "" }
+
+func uiLanguage() string { return "en-US" }

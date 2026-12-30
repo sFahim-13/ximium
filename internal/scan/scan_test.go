@@ -26,7 +26,7 @@ func TestEverything(t *testing.T) {
 	s := machine(t)
 	e := New(s)
 	ctx := context.Background()
-	if err := SaveDrives(s, WalkDrives(ctx, s)); err != nil {
+	if err := SaveDrives(s, WalkDrives(ctx, s, false)); err != nil {
 		t.Fatal(err)
 	}
 	e.Scan(ctx)
@@ -111,9 +111,46 @@ func TestEverything(t *testing.T) {
 	one("Audacity", "windows")
 	one("Mozilla Firefox", "windows")
 	one("PowerToys (Preview)", "windows")
-	one("Codex", "store")
-	one("Whats App Desktop", "store") // no resources to read the real name from here
-	for _, bad := range []string{"Hidden Component", "Security Update for Something", "VCLibs", "Python 3.13.11 (64-bit)", "tiny"} {
+	one("Antigravity", "windows")
+	same("Antigravity IDE", one("Antigravity IDE", "windows").Tool, "antigravity-ide")
+
+	// Programs that register themselves carelessly.
+	studio := one("Android Studio", "windows")
+	same("Android Studio", filepath.Base(studio.Path)+" "+filepath.Base(studio.X["exe"])+" "+filepath.Base(studio.X["icon"]), "Android Studio studio64.exe studio64.exe")
+	can(studio, "launch update uninstall reveal")
+	boost := one("Sound Booster", "windows")
+	same("icon kept by Windows Installer", filepath.Base(boost.X["icon"]), "ARPIcon,0")
+	paint := one("Paintworks Studio 2026", "windows")
+	same("Paintworks", filepath.Base(paint.Path)+" "+filepath.Base(paint.X["exe"]), "Paintworks Studio 2026 Studio.exe")
+	for _, n := range []string{"Signal Toolkit", "Tide Tables"} {
+		it := one(n, "windows")
+		same(n, it.Path+it.X["exe"], "")
+		if !it.Icon {
+			t.Errorf("%s has no icon", n)
+		}
+		can(it, "update uninstall")
+	}
+	same("Discord's icon", filepath.Base(one("Discord", "windows").X["icon"]), "app.ico")
+	one("Microsoft Visual C++ 2015-2022 Redistributable (x64)", "windows")
+	one("Microsoft Visual C++ 2015-2022 Redistributable (x86)", "windows")
+	one("Microsoft Windows Desktop Runtime (x64)", "windows")
+	one("Lighting add-on x64", "windows")
+	one("Lighting add-on x86", "windows")
+	one("Eclipse Temurin JDK with Hotspot (x64)", "windows")
+	office := one("Microsoft Office Home 2024", "windows")
+	same("Office", fact(office, "Languages"), "de-de, en-us, hi-in")
+	can(office, "update settings")
+	one("Microsoft OneNote", "windows")
+
+	// Store apps are the ones in the Start menu, under the names they have there.
+	same("ChatGPT", one("ChatGPT", "store").Tool, "chatgpt")
+	one("WhatsApp", "store")
+	one("Windows Terminal", "store")
+	one("Photos", "store")
+	same("second app of a package", one("Meetings", "store").X["aumid"], "Example.Meetings_8wekyb3d8bbwe!App1")
+	same("WSL", one("WSL", "store").Kind, "runtime")
+	for _, bad := range []string{"Hidden Component", "Security Update for Something", "VCLibs", "Python 3.13.11 (64-bit)", "tiny",
+		"Compatibility Database", "Leftover", "Companion", "Graphics Companion"} {
 		if len(byName[bad]) != 0 {
 			t.Errorf("%s should not be listed", bad)
 		}
@@ -147,6 +184,14 @@ func TestEverything(t *testing.T) {
 	same("Claude Code", cc.Version, "2.3.14")
 	can(cc, "update terminal reveal config web")
 	one("uv", "standalone")
+	whisper := one("Whisper", "pip")
+	same("Whisper", whisper.X["pkg"]+" "+whisper.Version, "openai-whisper 20250625")
+	can(whisper, "terminal update uninstall reveal web")
+	if len(byName["Whisper"]) != 1 {
+		t.Error("a command made by pip listed as a program of its own")
+	}
+	same("platform tools", one("Android platform tools", "standalone").Version, "36.0.2")
+	same("Rust", one("Rust stable", "rustup").Version, "1.92.0")
 	same("ffmpeg", one("FFmpeg", "standalone").Version, "8.0.1")
 
 	q := one("qwen3.8:27b", "ollama")
@@ -172,6 +217,11 @@ func TestEverything(t *testing.T) {
 	can(comfy, "start reveal web")
 	same("lora", fact(one("film-grain-xl", "file"), "Type"), "LoRA")
 	one("Mistral-Small-3.2-24B-Instruct-Q4_K_M", "file")
+	one("Whisper medium", "file")
+	one("Kokoro-82M-ONNX", "file")
+	same("a repository on another drive", one("tiny-tts", "file").Publisher, "example")
+	voices := one("voices", "file")
+	same("numbered files", fact(voices, "Files"), "24")
 	env := one("video-tools", "venv")
 	same("venv", env.Version+" "+fact(env, "Packages")+" "+fact(env, "Includes"), "3.12.12 4 diffusers, fastapi, torch")
 	one("scraper", "venv")

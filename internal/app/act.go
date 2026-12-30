@@ -69,6 +69,8 @@ func (a *App) act(id, action, dir string) (any, error) {
 		return nil, shell.Open(it.Web)
 	case "config":
 		return nil, a.openConfig(&it)
+	case "settings":
+		return nil, shell.Open("ms-settings:appsfeatures")
 	case "run":
 		return nil, a.runModel(&it)
 	case "unload":

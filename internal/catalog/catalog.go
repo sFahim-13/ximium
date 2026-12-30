@@ -68,11 +68,20 @@ type Tool struct {
 	Npm   []string `json:"-"` // npm names that are this tool
 	Pip   []string `json:"-"` // PyPI names
 	Prog  string   `json:"-"` // pattern for the name in Apps & features
-	Msix  []string `json:"-"` // Store package name prefixes
+	Msix  []string `json:"-"` // Store package names; * at the end stands for anything
 	Image []string `json:"-"` // container images, without tag
 	Ext   []string `json:"-"` // editor extension ids
 
 	Run *Run `json:"-"`
+}
+
+// Bin is the command a package brings for this tool.
+func (t *Tool) Bin() string {
+	if t.Run != nil && t.Run.Bin != "" {
+		return t.Run.Bin
+	}
+	bin, _, _ := strings.Cut(t.Cmd, " ")
+	return bin
 }
 
 // Groups in the order the Install page shows them.
@@ -227,7 +236,7 @@ var Tools = []*Tool{
 		ID: "codex", Name: "Codex", Kind: Agent, Group: "agents", Brand: "codex",
 		Blurb: "OpenAI's coding agent.", Home: "https://openai.com/codex", Words: "openai cli gpt",
 		Install: []Method{winget("OpenAI.Codex")},
-		Npm:     []string{"@openai/codex"}, Prog: `^Codex( CLI)?$`, Msix: []string{"OpenAI.Codex"}, Ext: []string{"openai.chatgpt"}, Cmd: "codex", Config: []string{".codex"},
+		Npm:     []string{"@openai/codex"}, Prog: `^Codex( CLI)?$`, Ext: []string{"openai.chatgpt"}, Cmd: "codex", Config: []string{".codex"},
 		Run: &Run{Exe: []string{"codex.exe"}, NoUI: true},
 	},
 	{
@@ -319,13 +328,13 @@ var Tools = []*Tool{
 	{
 		ID: "claude-desktop", Name: "Claude", Kind: Agent, Group: "desktop", Brand: "claude",
 		Blurb: "Anthropic's desktop app.", Home: "https://claude.com/download", Words: "anthropic chat cowork",
-		Install: []Method{winget("Anthropic.Claude")}, Prog: `^Claude$`, Msix: []string{"Claude_", "AnthropicClaude", "Anthropic.Claude"},
+		Install: []Method{winget("Anthropic.Claude")}, Prog: `^Claude$`, Msix: []string{"Claude", "AnthropicClaude*", "Anthropic.Claude*"},
 		Run: &Run{Exe: []string{"Claude.exe"}, App: true, NoUI: true},
 	},
 	{
 		ID: "chatgpt", Name: "ChatGPT", Kind: Agent, Group: "desktop", Brand: "openai",
-		Blurb: "OpenAI's desktop app.", Home: "https://openai.com/chatgpt/download", Words: "openai chat",
-		Prog: `^ChatGPT$`, Msix: []string{"OpenAI.ChatGPT"},
+		Blurb: "OpenAI's desktop app, with Codex built in.", Home: "https://openai.com/chatgpt/download", Words: "openai chat codex",
+		Prog: `^ChatGPT$`, Msix: []string{"OpenAI.Codex", "OpenAI.ChatGPT*"},
 		Run: &Run{Exe: []string{"ChatGPT.exe"}, App: true, NoUI: true},
 	},
 	{
@@ -335,16 +344,22 @@ var Tools = []*Tool{
 		Run: &Run{Exe: []string{"Cursor.exe"}, App: true, NoUI: true},
 	},
 	{
-		ID: "windsurf", Name: "Windsurf", Kind: Agent, Group: "desktop", Brand: "windsurf",
-		Blurb: "Agentic code editor.", Home: "https://windsurf.com", Words: "ide editor codeium",
-		Install: []Method{winget("Codeium.Windsurf")}, Prog: `^Windsurf\b`, Config: []string{".codeium/windsurf"},
-		Run: &Run{Exe: []string{"Windsurf.exe"}, App: true, NoUI: true},
+		ID: "devin", Name: "Devin Desktop", Kind: Agent, Group: "desktop", Brand: "devin",
+		Blurb: "Agentic code editor, called Windsurf until 2026.", Home: "https://devin.ai/desktop", Words: "ide editor windsurf codeium cognition",
+		Install: []Method{winget("CognitionAI.DevinDesktop")}, Prog: `^(Windsurf|Devin)( Desktop)?( \(User\))?$`, Config: []string{".codeium/windsurf"},
+		Run: &Run{Exe: []string{"Devin.exe", "Windsurf.exe"}, App: true, NoUI: true},
+	},
+	{
+		ID: "antigravity-ide", Name: "Antigravity IDE", Kind: Agent, Group: "desktop", Brand: "antigravity",
+		Blurb: "Google's code editor with agents built in.", Home: "https://antigravity.google/product/antigravity-ide", Words: "google editor gemini vscode",
+		Install: []Method{winget("Google.AntigravityIDE")}, Prog: `^(Google )?Antigravity IDE\b`, Config: []string{".antigravity-ide"},
+		Run: &Run{Exe: []string{"Antigravity IDE.exe"}, App: true, NoUI: true},
 	},
 	{
 		ID: "antigravity", Name: "Antigravity", Kind: Agent, Group: "desktop", Brand: "antigravity",
-		Blurb: "Google's agent-first development app.", Home: "https://antigravity.google", Words: "google ide editor gemini",
+		Blurb: "Google's app for running a team of coding agents.", Home: "https://antigravity.google", Words: "google gemini",
 		Install: []Method{winget("Google.Antigravity")}, Prog: `^(Google )?Antigravity\b`, Config: []string{".gemini/antigravity"},
-		Run: &Run{Exe: []string{"Antigravity.exe", "Antigravity IDE.exe"}, App: true, NoUI: true},
+		Run: &Run{Exe: []string{"Antigravity.exe"}, App: true, NoUI: true},
 	},
 	{
 		ID: "kiro", Name: "Kiro", Kind: Agent, Group: "desktop", Brand: "kiro",
@@ -454,7 +469,7 @@ var Tools = []*Tool{
 	// Foundations
 	{
 		ID: "node", Name: "Node.js", Kind: Runtime, Group: "base", Brand: "nodedotjs",
-		Blurb: "Needed by n8n and most terminal agents.", Home: "https://nodejs.org", Words: "npm javascript",
+		Blurb: "Runs JavaScript tools, most terminal agents among them.", Home: "https://nodejs.org", Words: "npm javascript",
 		Install: []Method{winget("OpenJS.NodeJS.LTS")}, Prog: `^Node\.js$`, Cmd: "node",
 	},
 	{
@@ -465,7 +480,7 @@ var Tools = []*Tool{
 	{
 		ID: "uv", Name: "uv", Kind: Runtime, Group: "base", Brand: "uv",
 		Blurb: "Installs Python tools, each in its own space.", Home: "https://docs.astral.sh/uv", Words: "astral python pip package",
-		Install: []Method{winget("astral-sh.uv")}, Prog: `^uv$`, Cmd: "uv",
+		Install: []Method{winget("astral-sh.uv")}, Pip: []string{"uv"}, Prog: `^uv$`, Cmd: "uv",
 	},
 	{
 		ID: "git", Name: "Git", Kind: Runtime, Group: "base", Brand: "git",
@@ -497,7 +512,7 @@ var Tools = []*Tool{
 	{
 		ID: "terminal", Name: "Windows Terminal", Kind: Runtime, Group: "base", Brand: "",
 		Blurb: "Tabs, colours and proper text for the command line.", Home: "https://github.com/microsoft/terminal",
-		Install: []Method{winget("Microsoft.WindowsTerminal")}, Prog: `^Windows Terminal$`, Msix: []string{"Microsoft.WindowsTerminal"},
+		Install: []Method{winget("Microsoft.WindowsTerminal")}, Prog: `^Windows Terminal$`, Msix: []string{"Microsoft.WindowsTerminal*"},
 	},
 }
 
@@ -578,7 +593,7 @@ func Prog(name string) *Tool {
 func Msix(pkg string) *Tool {
 	for _, t := range Tools {
 		for _, m := range t.Msix {
-			if len(pkg) >= len(m) && strings.EqualFold(pkg[:len(m)], m) {
+			if stem, open := strings.CutSuffix(m, "*"); strings.EqualFold(pkg, m) || open && len(pkg) >= len(stem) && strings.EqualFold(pkg[:len(stem)], stem) {
 				return t
 			}
 		}

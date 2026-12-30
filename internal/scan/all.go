@@ -92,6 +92,14 @@ func abilities(it *Item) []string {
 		}
 		add("update", "uninstall", "reveal")
 	case "pip":
+		if it.X["scripts"] != "" {
+			if runs && t.Run.Bin != "" {
+				add("start")
+			}
+			if t.Cmd != "" {
+				add("terminal")
+			}
+		}
 		if it.X["pinned"] == "" {
 			add("update")
 		}
@@ -107,7 +115,12 @@ func abilities(it *Item) []string {
 		if t != nil && t.Cmd != "" {
 			add("terminal")
 		}
-		add("update", "uninstall")
+		add("update")
+		if it.X["settings"] != "" {
+			add("settings")
+		} else {
+			add("uninstall")
+		}
 		if it.Path != "" {
 			add("reveal")
 		}

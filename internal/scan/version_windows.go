@@ -56,3 +56,11 @@ func indirectString(ref string) string {
 	}
 	return strings.TrimSpace(windows.UTF16ToString(buf[:]))
 }
+
+// uiLanguage is the language Windows speaks, such as "en-US".
+func uiLanguage() string {
+	if l, err := windows.GetUserPreferredUILanguages(windows.MUI_LANGUAGE_NAME); err == nil && len(l) > 0 {
+		return l[0]
+	}
+	return "en-US"
+}

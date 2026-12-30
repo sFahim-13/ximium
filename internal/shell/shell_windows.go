@@ -81,12 +81,9 @@ func Launch(exe string, env []string) error {
 }
 
 // Terminal opens a command in Windows Terminal, or in a plain console window
-// when that is not installed. With no command it opens a prompt.
-func Terminal(dir string, env []string, cmd []string) error {
-	line := ""
-	if len(cmd) > 0 {
-		line = ` /k "` + CommandLine(cmd) + `"`
-	}
+// when that is not installed.
+func Terminal(dir string, env []string, t Tab) error {
+	line := ` /k "` + t.line() + `"`
 	comspec := filepath.Join(os.Getenv("SystemRoot"), "System32", "cmd.exe")
 	wt := filepath.Join(os.Getenv("LOCALAPPDATA"), "Microsoft", "WindowsApps", "wt.exe")
 	if _, err := os.Lstat(wt); err == nil {

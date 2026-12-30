@@ -25,3 +25,14 @@ func TestCommandLine(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+func TestTabLine(t *testing.T) {
+	got := Tab{Cmd: []string{`C:\Program Files\x\tool.exe`, "--help"}, Note: "Hold is on.", Set: map[string]string{"B": "0", "A": "-1"}}.line()
+	want := `set A=-1& set B=0& echo Hold is on.& "C:\Program Files\x\tool.exe" --help`
+	if got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+	if got := (Tab{Cmd: []string{"node"}}).line(); got != "node" {
+		t.Error(got)
+	}
+}

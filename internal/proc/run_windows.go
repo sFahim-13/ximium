@@ -83,7 +83,11 @@ func run(ctx context.Context, j Job, w io.Writer) error {
 	c := exec.Command(j.Exe, j.Args...)
 	c.Dir, c.Env = j.Dir, j.Env
 	c.Stdout, c.Stderr = pw, pw
-	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW | windows.CREATE_SUSPENDED}
+	flags := uint32(windows.CREATE_NO_WINDOW | windows.CREATE_SUSPENDED)
+	if j.Low {
+		flags |= windows.BELOW_NORMAL_PRIORITY_CLASS
+	}
+	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: flags}
 	err = c.Start()
 	pw.Close()
 	if err != nil {

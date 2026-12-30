@@ -57,8 +57,12 @@ func scanCommands(_ context.Context, s *sys.System) ([]Item, error) {
 		}
 		it := Item{ID: "cmd:" + t.ID, Name: t.Name, Source: "standalone", Path: p, When: modTime(p), Size: fileSize(p)}
 		it.use(t)
-		it.Version = FileVersion(p)
-		it.x("probe", "--version")
+		if PyLauncher(p) { // in an environment of its own that is on PATH
+			it.Version, it.Size = packageVersion(p, t.Pip), 0
+		} else {
+			it.Version = FileVersion(p)
+			it.x("probe", "--version")
+		}
 		if t.ID == "claude-code" {
 			vd := filepath.Join(s.Home, ".local", "share", "claude", "versions")
 			ents, _ := os.ReadDir(vd)
@@ -90,7 +94,7 @@ func ownedDirs(s *sys.System) []string {
 		filepath.Join(s.Home, ".cargo", "bin"), filepath.Join(s.Local, "Volta"), filepath.Join(s.Home, ".bun", "install"),
 		uvToolDir(s), filepath.Join(s.Home, "go", "bin"),
 	}
-	return append(out, pipxDirs(s)...)
+	return append(append(out, pipxDirs(s)...), pyScripts(s)...)
 }
 
 // uvShims lists the launchers uv and pipx put in ~/.local/bin.
@@ -147,7 +151,7 @@ func mcpFiles(s *sys.System) []struct{ client, path, key string } {
 		{"Claude", filepath.Join(r, "Claude", "claude_desktop_config.json"), "mcpServers"},
 		{"Claude Code", filepath.Join(h, ".claude.json"), "mcpServers"},
 		{"Cursor", filepath.Join(h, ".cursor", "mcp.json"), "mcpServers"},
-		{"Windsurf", filepath.Join(h, ".codeium", "windsurf", "mcp_config.json"), "mcpServers"},
+		{"Devin Desktop", filepath.Join(h, ".codeium", "windsurf", "mcp_config.json"), "mcpServers"},
 		{"VS Code", filepath.Join(r, "Code", "User", "mcp.json"), "servers"},
 		{"Gemini CLI", filepath.Join(h, ".gemini", "settings.json"), "mcpServers"},
 		{"Antigravity", filepath.Join(h, ".gemini", "antigravity", "mcp_config.json"), "mcpServers"},

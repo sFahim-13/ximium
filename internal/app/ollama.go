@@ -128,7 +128,7 @@ func (a *App) runModel(it *scan.Item) error {
 	if ollama == "" {
 		return errors.New("Ollama is not installed")
 	}
-	return shell.Terminal(a.Sys.Home, a.Sys.Environ(nil), []string{ollama, "run", it.X["model"]})
+	return shell.Terminal(a.Sys.Home, a.Sys.Environ(nil), shell.Tab{Cmd: []string{ollama, "run", it.X["model"]}})
 }
 
 func (a *App) ollamaExe() string {

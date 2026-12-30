@@ -18,6 +18,8 @@ type Job struct {
 	Args []string
 	Dir  string
 	Env  []string
+	// Low lets everything else on the PC go first.
+	Low bool
 	// Console runs it in an invisible console window instead of a pipe. Some
 	// programs only report progress to a console.
 	Console bool

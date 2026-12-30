@@ -359,7 +359,7 @@ func TestServices(t *testing.T) {
 	}
 
 	// GPU hold: ComfyUI gets --cpu, or the stand-in refuses to run.
-	_ = scan.SaveDrives(r.Sys, scan.WalkDrives(r.ctx, r.Sys))
+	_ = scan.SaveDrives(r.Sys, scan.WalkDrives(r.ctx, r.Sys, false))
 	r.Eng.Scan(r.ctx, "files")
 	c := r.byName("ComfyUI", "folder")
 	act(c.ID, "start")

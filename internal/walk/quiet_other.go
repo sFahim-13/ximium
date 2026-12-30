@@ -2,4 +2,4 @@
 
 package walk
 
-func quietly() {}
+func Quietly(bool) {}

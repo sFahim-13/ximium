@@ -209,7 +209,8 @@ func (d *disk) programs() {
 	p("HKLM", "Docker Desktop", "Docker Desktop", "4.58.0", "Docker Inc.", pf+"Docker/Docker", "Docker Desktop.exe", 3420)
 	p("HKCU", "{771FD6B0}_is1", "Microsoft Visual Studio Code (User)", "1.112.0", "Microsoft Corporation", lp+"Microsoft VS Code", "Code.exe", 402)
 	p("HKCU", "cursor", "Cursor (User)", "2.6.18", "Anysphere", lp+"cursor", "Cursor.exe", 690)
-	p("HKCU", "antigravity", "Antigravity (User)", "1.24.2", "Google LLC", lp+"Antigravity", "Antigravity.exe", 512)
+	p("HKCU", "antigravity", "Antigravity 2.12.2", "2.12.2", "Google LLC", lp+"Antigravity", "Antigravity.exe", 512)
+	p("HKCU", "{IDE}_is1", "Antigravity IDE (User)", "2.5.5", "Google LLC", lp+"Antigravity IDE", "Antigravity IDE.exe", 488)
 	p("HKCU", "AnthropicClaude", "Claude", "1.9.241", "Anthropic, PBC", local+"AnthropicClaude", "Claude.exe", 480)
 	p("HKLM", "NVIDIA_CUDA", "NVIDIA CUDA Runtime 12.8", "12.8", "NVIDIA Corporation", "", "", 2200)
 	p("HKLM", "{VC}", "Microsoft Visual C++ 2015-2022 Redistributable (x64) - 14.44.35211", "14.44.35211.0", "Microsoft Corporation", "", "", 21)
@@ -223,27 +224,91 @@ func (d *disk) programs() {
 	p("HKLM", "VLC", "VLC media player", "3.0.23", "VideoLAN", pf+"VideoLAN/VLC", "vlc.exe", 189)
 	p("HKLM", "Blender", "Blender", "5.1.0", "Blender Foundation", pf+"Blender Foundation/Blender 5.1", "blender.exe", 1130)
 	p("HKLM", "Everything", "Everything 1.4.1.1030 (x64)", "1.4.1.1030", "voidtools", pf+"Everything", "Everything.exe", 3)
-	p("HKCU", "Discord", "Discord", "1.0.9219", "Discord Inc.", local+"Discord", "Update.exe", 96)
+	d.key(`HKCU\`+unins+"Discord", "DisplayName", "Discord", "DisplayVersion", "1.0.9219", "Publisher", "Discord Inc.", "EstimatedSize", 96<<10,
+		"InstallLocation", "{root}/"+local+"Discord", "DisplayIcon", "{root}/"+local+"Discord/app.ico", "UninstallString", "{root}/"+local+"Discord/Update.exe --uninstall")
+	d.exe(local+"Discord/Update.exe", "")
+	d.text(local+"Discord/app.ico", "ico")
 	p("HKCU", "Figma", "Figma", "126.1.4", "Figma, Inc.", local+"Figma", "Figma.exe", 118)
 	p("HKLM", "Notepad++", "Notepad++ (64-bit x64)", "8.9.1", "Notepad++ Team", pf+"Notepad++", "notepad++.exe", 18)
 	p("HKLM", "Steam", "Steam", "2.10.91.91", "Valve Corporation", "Program Files (x86)/Steam", "steam.exe", 410)
 	p("HKLM", "PowerToys", "PowerToys (Preview) x64", "0.98.1", "Microsoft Corporation", pf+"PowerToys", "PowerToys.exe", 1010)
 	p("HKLM", "Audacity_is1", "Audacity 3.7.7", "3.7.7", "Audacity Team", pf+"Audacity", "Audacity.exe", 52)
+	d.careless(pf)
 	const card = `HKLM\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\`
 	d.key(card+"0000", "DriverDesc", "Intel(R) UHD Graphics")
 	d.key(card+"0001", "DriverDesc", "NVIDIA GeForce RTX 4070 Laptop GPU", "HardwareInformation.qwMemorySize", 8*gb)
 	d.key(`HKLM\`+unins+"KB1", "DisplayName", "Security Update for Something", "UninstallString", "x", "ReleaseType", "Security Update")
 	d.key(`HKLM\`+unins+"Sys", "DisplayName", "Hidden Component", "UninstallString", "x", "SystemComponent", 1)
 
-	wa := "Program Files/WindowsApps/"
-	d.text(wa+"OpenAI.Codex_26.1.9_x64__2p2nqsd0c76g0/AppxManifest.xml", `<?xml version="1.0"?><Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"><Properties><DisplayName>Codex</DisplayName><PublisherDisplayName>OpenAI</PublisherDisplayName><Logo>Assets\StoreLogo.png</Logo></Properties><Applications><Application Id="App" Executable="Codex.exe"><uap:VisualElements DisplayName="Codex" Square44x44Logo="Assets\Square44x44Logo.png"/></Application></Applications></Package>`)
-	const msix = `HKCU\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages\`
-	d.key(msix+"OpenAI.Codex_26.1.9_x64__2p2nqsd0c76g0", "PackageRootFolder", "{root}/"+wa+"OpenAI.Codex_26.1.9_x64__2p2nqsd0c76g0", "DisplayName", "@{OpenAI.Codex?ms-resource://x}")
-	d.key(msix+"5319275A.WhatsAppDesktop_2.2607.1.0_x64__cv1g1gvanyjgm", "PackageRootFolder", "{root}/"+wa+"wa", "DisplayName", "@{x?ms-resource://y}")
-	d.key(msix+"Microsoft.VCLibs.140.00_14.0.33519.0_x64__8wekyb3d8bbwe", "PackageRootFolder", "{root}/"+wa+"vc", "DisplayName", "VCLibs")
+	d.store("OpenAI.Codex", "26.1.9", "2p2nqsd0c76g0", "Codex", "OpenAI", "ChatGPT")
+	d.store("5319275A.WhatsAppDesktop", "2.2607.1.0", "cv1g1gvanyjgm", "WhatsApp", "WhatsApp Inc.", "WhatsApp")
+	d.store("Microsoft.WindowsTerminal", "1.24.3504.0", "8wekyb3d8bbwe", "Windows Terminal", "Microsoft Corporation", "Terminal")
+	d.store("Microsoft.Windows.Photos", "2026.11120.1.0", "8wekyb3d8bbwe", "Microsoft Photos", "Microsoft Corporation", "Photos")
+	d.store("Example.Meetings", "25.1.0.0", "8wekyb3d8bbwe", "Meetings", "Example", "-Background", "Meetings")
+	d.store("Example.GraphicsCompanion", "1.0.0.0", "0a9344xs7nr4m", "Graphics Companion", "Example", "-Companion")
+	d.store("MicrosoftCorporationII.WindowsSubsystemForLinux", "2.7.1.0", "8wekyb3d8bbwe", "Windows Subsystem for Linux", "Microsoft Corporation", "-WSL")
+	d.store("Microsoft.VCLibs.140.00", "14.0.33519.0", "8wekyb3d8bbwe", "VCLibs", "Microsoft")
+	d.key(msix+"Example.Leftover_1.0.0.0_x64__0a9344xs7nr4m", "PackageRootFolder", "{root}/Program Files/Gone", "DisplayName", "Leftover")
 	d.key(`HKCU\Software\Microsoft\Windows\CurrentVersion\Lxss\{u}`, "DistributionName", "Ubuntu-24.04", "BasePath", "{root}/"+local+"wsl/{u}", "Version", 2)
 	d.big(local+"wsl/{u}/ext4.vhdx", []byte("vhdxfile"), 14*gb)
 	d.key(`HKCU\Software\Microsoft\Windows\CurrentVersion\Lxss\{d}`, "DistributionName", "docker-desktop", "BasePath", "{root}/"+local+"Docker/wsl/main", "Version", 2)
+}
+
+const msix = `HKCU\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages\`
+
+// store registers a Store app. apps are the names in the Start menu; a dash
+// marks one that is not shown there.
+func (d *disk) store(pkg, version, hash, name, publisher string, apps ...string) {
+	full := pkg + "_" + version + "_x64__" + hash
+	dir := "Program Files/WindowsApps/" + full
+	list := ""
+	for i, a := range apps {
+		entry := ""
+		if strings.HasPrefix(a, "-") {
+			a, entry = a[1:], ` AppListEntry="none"`
+		}
+		list += fmt.Sprintf(`<Application Id="App%d" Executable="app.exe"><uap:VisualElements DisplayName="%s" Square44x44Logo="Assets\Square44x44Logo.png"%s/></Application>`, i, a, entry)
+	}
+	d.text(dir+"/AppxManifest.xml", `<?xml version="1.0"?><Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"><Properties><DisplayName>`+
+		name+`</DisplayName><PublisherDisplayName>`+publisher+`</PublisherDisplayName><Logo>Assets\StoreLogo.png</Logo></Properties><Applications>`+list+`</Applications></Package>`)
+	d.key(msix+full, "PackageRootFolder", "{root}/"+dir, "DisplayName", "@{"+full+"?ms-resource://"+pkg+"/Resources/Name}")
+}
+
+// careless adds programs that register themselves in the odd ways real ones do.
+func (d *disk) careless(pf string) {
+	add := func(key, name, version string, kv ...any) {
+		d.key(`HKLM\`+unins+key, append([]any{"DisplayName", name, "DisplayVersion", version, "Publisher", "Example", "UninstallString", "MsiExec.exe /I" + key}, kv...)...)
+	}
+	// the icon names a program that is not there, the uninstaller sits above it
+	d.exe(pf+"Android/Android Studio/bin/studio64.exe", "2026.2")
+	d.exe(pf+"Android/Android Studio/uninstall.exe", "")
+	add("Android Studio", "Android Studio", "2026.2", "DisplayIcon", "{root}/"+pf+"Android/Android Studio/bin/studio.exe", "UninstallString", "{root}/"+pf+"Android/Android Studio/uninstall.exe")
+	// no icon at all, but Windows Installer keeps one
+	const booster = "{A1B2C3D4-0011-2233-4455-66778899AABB}"
+	add(booster, "Sound Booster", "1.1.28", "WindowsInstaller", 1)
+	d.text("Windows/Installer/"+booster+"/ARPIcon", "ico")
+	d.key(`HKLM\SOFTWARE\Classes\Installer\Products\4D3C2B1A11003322445566778899AABB`, "ProductIcon", "{root}/Windows/Installer/"+booster+"/ARPIcon,0")
+	// the folder of the whole family
+	d.exe(pf+"Paintworks/Paintworks Studio 2026/Studio.exe", "27.1")
+	d.exe(pf+"Paintworks/Paintworks Reader/Reader.exe", "26.0")
+	add("PWS_27", "Paintworks Studio  2026", "27.1", "InstallLocation", "{root}/"+pf+"Paintworks")
+	// the setup kept for repairs, and an icon that is called like a program
+	d.exe("ProgramData/Package Cache/{c0de}/ToolkitBundle.exe", "3.2")
+	add("{c0de}", "Signal Toolkit", "3.2", "DisplayIcon", "{root}/ProgramData/Package Cache/{c0de}/ToolkitBundle.exe,0", "UninstallString", `"{root}/ProgramData/Package Cache/{c0de}/ToolkitBundle.exe"  /uninstall`)
+	d.text("Windows/Installer/{b0a7}/tide.exe", "ico")
+	add("{b0a7}", "Tide Tables", "4.0.2", "DisplayIcon", "{root}/Windows/Installer/{b0a7}/tide.exe", "WindowsInstaller", 1)
+	// two kinds of processor, and a version in the name
+	add("{VC86}", "Microsoft Visual C++ 2015-2022 Redistributable (x86) - 14.44.35211", "14.44.35211.0")
+	add("{LX64}", "Lighting add-on x64", "0.0.7")
+	add("{LX86}", "Lighting add-on x86", "0.0.7")
+	add("{JDK}", "Eclipse Temurin JDK with Hotspot 21.0.9+10 (x64)", "21.0.9.10")
+	add("{0f1e}.sdb", "Compatibility Database", "")
+	// one entry for every language
+	office := `"{root}/` + pf + `Common Files/Microsoft Shared/ClickToRun/OfficeClickToRun.exe" scenario=install scenariosubtype=ARP culture=`
+	for _, l := range []string{"de-de", "en-us", "hi-in"} {
+		add("Home2024Retail - "+l, "Microsoft Office Home 2024 - "+l, "16.0.19530.20138", "UninstallString", office+l)
+		add("OneNoteFreeRetail - "+l, "Microsoft OneNote - "+l, "16.0.19530.20138", "UninstallString", office+l)
+	}
 }
 
 func (d *disk) node() {
@@ -314,6 +379,8 @@ func (d *disk) python() {
 	} {
 		d.pip(s, p.n, p.v, p.about, p.mb, p.asked)
 	}
+	// what pip makes for a command: a small program with a script behind it
+	d.text(local+"Programs/Python/Python311/Scripts/whisper.exe", "MZ launcher PK __main__.py")
 	d.text(s+"/moviepy-2.2.1.dist-info/direct_url.json", `{"url": "https://github.com/Zulko/moviepy", "vcs_info": {"vcs": "git", "commit_id": "c8a6a6c"}}`)
 	s = local + "Programs/Python/Python313/Lib/site-packages"
 	d.pip(s, "pip", "25.3", "The PyPA recommended tool for installing Python packages.", 9, true)
@@ -383,6 +450,12 @@ func (d *disk) models() {
 	d.big(c+"ComfyUI/models/text_encoders/t5xxl_fp8_e4m3fn.safetensors", safetensors("encoder.block.0.layer.0.SelfAttention.k.weight"), 4*gb+570*mb)
 	d.big("Models/Mistral-Small-3.2-24B-Instruct-Q4_K_M.gguf", gguf("mistral3", "24B", 131072, 15), 14*gb+300*mb)
 	d.text("Models/tiny.gguf", "GGUF")
+	d.big(home+".cache/whisper/medium.pt", []byte("PK"), 1*gb+460*mb)
+	d.big("AI/speech/Kokoro-82M-ONNX/onnx/model.onnx", []byte{8, 8}, 310*mb)
+	d.big("AI/hub/models--example--tiny-tts/snapshots/3f2a9c0e1b7d4c5a8e6f0a1b2c3d4e5f60718293/model.safetensors", safetensors("decoder.weight"), 330*mb)
+	for i := 1; i <= 24; i++ {
+		d.big(fmt.Sprintf("AI/speech/Narrator/voices/%03d.safetensors", i), safetensors("voice"), 12*mb)
+	}
 }
 
 func (d *disk) editors() {
@@ -409,6 +482,9 @@ func (d *disk) rest() {
 	d.json(home+".cargo/.crates2.json", map[string]any{"installs": map[string]any{"tauri-cli 2.9.6 (registry+https://github.com/rust-lang/crates.io-index)": map[string]any{"bins": []string{"cargo-tauri.exe"}}}})
 	d.exe(home+".cargo/bin/cargo-tauri.exe", "")
 	d.text(home+".rustup/toolchains/stable-x86_64-pc-windows-msvc/bin/rustc.exe", "MZ")
+	d.text(home+".rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/multirust-channel-manifest.toml", "manifest-version = \"2\"\n[pkg.cargo]\nversion = \"0.93.0 (abc 2026-11-01)\"\n\n[pkg.rustc]\nversion = \"1.92.0 (ded5c06cf 2026-12-08)\"\n")
+	d.exe(local+"Android/Sdk/platform-tools/adb.exe", "")
+	d.text(local+"Android/Sdk/platform-tools/source.properties", "Pkg.UserSrc=false\nPkg.Revision=36.0.2\n")
 	d.text(home+".dotnet/tools/.store/dotnet-ef/9.0.11/x", "")
 	d.text(home+".dotnet/tools/.store/dotnet-ef/10.0.1/x", "")
 	d.text("ProgramData/chocolatey/lib/jq/jq.nuspec", "<package xmlns=\"http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd\"><metadata><id>jq</id><version>1.8.1</version><title>jq</title><summary>Command-line JSON processor</summary><projectUrl>https://jqlang.org</projectUrl></metadata></package>")

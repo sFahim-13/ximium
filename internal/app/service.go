@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -237,10 +238,8 @@ func (a *App) startSpec(it *scan.Item, hold bool) (proc.Spec, error) {
 		s.Exe = node
 		s.Args = append([]string{filepath.Join(it.Path, filepath.FromSlash(script))}, s.Args...)
 		env["PATH"] = filepath.Dir(node) + string(os.PathListSeparator) + a.Sys.Env("PATH")
-	case "uv", "pipx":
+	case "uv", "pipx", "pip":
 		s.Exe = filepath.Join(it.X["scripts"], t.Run.Bin+".exe")
-	case "pip":
-		s.Exe = filepath.Join(filepath.Dir(it.X["python"]), "Scripts", t.Run.Bin+".exe")
 	case "folder":
 		s.Exe, s.Dir = it.X["python"], it.Path
 		s.Args = append([]string{"-s", it.X["main"]}, s.Args...)
@@ -715,14 +714,24 @@ func (a *App) openTerminal(it *scan.Item, dir string) error {
 	if !sys.IsDir(dir) {
 		dir = a.Sys.Home
 	}
-	env := a.Sys.Environ(nil)
+	env, tab := a.Sys.Environ(nil), shell.Tab{}
+	if a.settings().HoldGPU {
+		env, tab.Set, tab.Note = a.Sys.Environ(gpuOff), gpuOff, "GPU hold is on in Yapp: what runs in this window does not see the graphics card."
+	}
 	switch {
 	case it.Source == "venv":
-		return shell.Terminal(filepath.Dir(it.Path), env, []string{filepath.Join(it.Path, "Scripts", "activate.bat")})
+		tab.Cmd = []string{filepath.Join(it.Path, "Scripts", "activate.bat")}
+		return shell.Terminal(filepath.Dir(it.Path), env, tab)
 	case it.Source == "wsl":
-		return shell.Terminal(dir, env, []string{"wsl.exe", "-d", it.X["distro"]})
+		if tab.Set != nil { // Linux only gets the variables named here
+			tab.Set = maps.Clone(gpuOff)
+			tab.Set["WSLENV"] = strings.TrimPrefix(a.Sys.Env("WSLENV")+":CUDA_VISIBLE_DEVICES:HIP_VISIBLE_DEVICES", ":")
+		}
+		tab.Cmd = []string{"wsl.exe", "-d", it.X["distro"]}
+		return shell.Terminal(dir, env, tab)
 	case it.X["python"] != "" && it.Tool == "python":
-		return shell.Terminal(dir, env, []string{it.X["python"]})
+		tab.Cmd = []string{it.X["python"]}
+		return shell.Terminal(dir, env, tab)
 	}
 	t := catalog.Get(it.Tool)
 	if t == nil || t.Cmd == "" {
@@ -731,7 +740,7 @@ func (a *App) openTerminal(it *scan.Item, dir string) error {
 	cmd := strings.Fields(t.Cmd)
 	// The full path works even when a fresh install is not on PATH yet.
 	switch it.Source {
-	case "uv", "pipx":
+	case "uv", "pipx", "pip":
 		if p := filepath.Join(it.X["scripts"], cmd[0]+".exe"); sys.Exists(p) {
 			cmd[0] = p
 		}
@@ -744,5 +753,6 @@ func (a *App) openTerminal(it *scan.Item, dir string) error {
 			cmd[0] = p
 		}
 	}
-	return shell.Terminal(dir, env, cmd)
+	tab.Cmd = cmd
+	return shell.Terminal(dir, env, tab)
 }

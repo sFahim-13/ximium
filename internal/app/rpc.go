@@ -111,7 +111,7 @@ func (a *App) Call(method, args string) (out any, err error) {
 	case "quants":
 		return quants(a.ctx, p.Name)
 	case "updates.check":
-		go a.checkUpdates(a.ctx)
+		go a.checkUpdates(a.ctx, false)
 		return nil, nil
 	case "updates.skip":
 		return a.change(func(s *Settings) {
@@ -135,7 +135,8 @@ func (a *App) Call(method, args string) (out any, err error) {
 	case "workflows":
 		return a.workflows()
 	case "drives.scan":
-		return nil, a.scanDrives(p.Admin)
+		a.scanDrives(p.Admin, false)
+		return nil, nil
 	case "drives.stop":
 		a.stopDrives()
 		return nil, nil
