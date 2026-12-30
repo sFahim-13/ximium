@@ -3,7 +3,7 @@
 package shell
 
 import (
-	"sort"
+	"debug/pe"
 	"strings"
 )
 
@@ -24,25 +24,29 @@ func CommandLine(cmd []string) string {
 	return strings.Join(q, " ")
 }
 
-// Tab is what a terminal shows.
-type Tab struct {
-	Cmd  []string
-	Note string // printed before it starts
-	// Set holds variables the command must see. Windows Terminal may give its
-	// tabs an environment of its own, so the prompt itself sets these.
-	Set map[string]string
+// prompt is the line a terminal starts with: a note, then the command.
+func prompt(note string, cmd []string) string {
+	line := CommandLine(cmd)
+	if note != "" {
+		line = "echo " + note + "& " + line
+	}
+	return line
 }
 
-func (t Tab) line() string {
-	var parts []string
-	for k, v := range t.Set {
-		parts = append(parts, "set "+k+"="+v)
+// Console reports whether a program needs a terminal to be seen.
+func Console(exe string) bool {
+	f, err := pe.Open(exe)
+	if err != nil {
+		return false
 	}
-	sort.Strings(parts)
-	if t.Note != "" {
-		parts = append(parts, "echo "+t.Note)
+	defer f.Close()
+	switch h := f.OptionalHeader.(type) {
+	case *pe.OptionalHeader64:
+		return h.Subsystem == pe.IMAGE_SUBSYSTEM_WINDOWS_CUI
+	case *pe.OptionalHeader32:
+		return h.Subsystem == pe.IMAGE_SUBSYSTEM_WINDOWS_CUI
 	}
-	return strings.Join(append(parts, CommandLine(t.Cmd)), "& ")
+	return false
 }
 
 // SplitCommand separates a registry command such as

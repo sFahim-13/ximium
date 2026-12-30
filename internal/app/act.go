@@ -93,7 +93,12 @@ func (a *App) launch(it *scan.Item) error {
 	if a.settings().HoldGPU && it.Kind == catalog.Service {
 		env = gpuOff
 	}
-	return shell.Launch(it.X["exe"], a.Sys.Environ(env))
+	exe := it.X["exe"]
+	if shell.Console(exe) {
+		env, note := a.quiet()
+		return shell.Terminal(a.Sys.Home, env, note, []string{exe})
+	}
+	return shell.Launch(exe, a.Sys.Environ(env))
 }
 
 func (a *App) openConfig(it *scan.Item) error {

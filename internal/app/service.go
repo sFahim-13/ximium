@@ -714,24 +714,18 @@ func (a *App) openTerminal(it *scan.Item, dir string) error {
 	if !sys.IsDir(dir) {
 		dir = a.Sys.Home
 	}
-	env, tab := a.Sys.Environ(nil), shell.Tab{}
-	if a.settings().HoldGPU {
-		env, tab.Set, tab.Note = a.Sys.Environ(gpuOff), gpuOff, "GPU hold is on in Yapp: what runs in this window does not see the graphics card."
+	open := func(cmd ...string) error {
+		env, note := a.quiet()
+		return shell.Terminal(dir, env, note, cmd)
 	}
 	switch {
 	case it.Source == "venv":
-		tab.Cmd = []string{filepath.Join(it.Path, "Scripts", "activate.bat")}
-		return shell.Terminal(filepath.Dir(it.Path), env, tab)
+		dir = filepath.Dir(it.Path)
+		return open(filepath.Join(it.Path, "Scripts", "activate.bat"))
 	case it.Source == "wsl":
-		if tab.Set != nil { // Linux only gets the variables named here
-			tab.Set = maps.Clone(gpuOff)
-			tab.Set["WSLENV"] = strings.TrimPrefix(a.Sys.Env("WSLENV")+":CUDA_VISIBLE_DEVICES:HIP_VISIBLE_DEVICES", ":")
-		}
-		tab.Cmd = []string{"wsl.exe", "-d", it.X["distro"]}
-		return shell.Terminal(dir, env, tab)
+		return open("wsl.exe", "-d", it.X["distro"])
 	case it.X["python"] != "" && it.Tool == "python":
-		tab.Cmd = []string{it.X["python"]}
-		return shell.Terminal(dir, env, tab)
+		return open(it.X["python"])
 	}
 	t := catalog.Get(it.Tool)
 	if t == nil || t.Cmd == "" {
@@ -753,6 +747,17 @@ func (a *App) openTerminal(it *scan.Item, dir string) error {
 			cmd[0] = p
 		}
 	}
-	tab.Cmd = cmd
-	return shell.Terminal(dir, env, tab)
+	return open(cmd...)
+}
+
+// quiet is the environment for a terminal, and what to say in it: while the
+// GPU hold is on, nothing there finds the graphics card.
+func (a *App) quiet() (env []string, note string) {
+	if !a.settings().HoldGPU {
+		return a.Sys.Environ(nil), ""
+	}
+	set := maps.Clone(gpuOff)
+	// Linux only gets the variables that are named here.
+	set["WSLENV"] = strings.TrimPrefix(a.Sys.Env("WSLENV")+":CUDA_VISIBLE_DEVICES:HIP_VISIBLE_DEVICES", ":")
+	return a.Sys.Environ(set), "GPU hold is on in Yapp: what runs in this window does not see the graphics card."
 }

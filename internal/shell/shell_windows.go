@@ -11,7 +11,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"syscall"
 	"unsafe"
 
@@ -80,29 +79,45 @@ func Launch(exe string, env []string) error {
 	return err
 }
 
-// Terminal opens a command in Windows Terminal, or in a plain console window
-// when that is not installed.
-func Terminal(dir string, env []string, t Tab) error {
-	line := ` /k "` + t.line() + `"`
-	comspec := filepath.Join(os.Getenv("SystemRoot"), "System32", "cmd.exe")
-	wt := filepath.Join(os.Getenv("LOCALAPPDATA"), "Microsoft", "WindowsApps", "wt.exe")
-	if _, err := os.Lstat(wt); err == nil {
-		c := exec.Command(wt)
-		c.Env = env
-		// Windows Terminal reads ; as the start of another tab.
-		c.SysProcAttr = &syscall.SysProcAttr{CmdLine: `wt.exe -d "` + strings.TrimSuffix(dir, `\`) + `" ` + strings.ReplaceAll(`"`+comspec+`"`+line, ";", `\;`)}
-		if c.Start() == nil {
-			go func() { _ = c.Wait() }()
-			return nil
-		}
-	}
-	c := exec.Command(comspec)
-	c.Dir, c.Env = dir, env
-	c.SysProcAttr = &syscall.SysProcAttr{CmdLine: `cmd.exe` + line, CreationFlags: windows.CREATE_NEW_CONSOLE}
-	if err := c.Start(); err != nil {
+// Terminal opens a command in a window of its own and leaves the prompt there.
+// Windows shows it in whatever is set as the default terminal, on Windows 11
+// usually Windows Terminal. Going through wt.exe would lose the environment and
+// some quotes on the way.
+func Terminal(dir string, env []string, note string, cmd []string) error {
+	comspec, err := windows.UTF16PtrFromString(filepath.Join(os.Getenv("SystemRoot"), "System32", "cmd.exe"))
+	if err != nil {
 		return err
 	}
-	go func() { _ = c.Wait() }()
+	line, err := windows.UTF16PtrFromString(`cmd.exe /k "` + prompt(note, cmd) + `"`)
+	if err != nil {
+		return err
+	}
+	at, err := windows.UTF16PtrFromString(dir)
+	if err != nil {
+		return err
+	}
+	var block []uint16
+	for _, kv := range env {
+		if u, err := windows.UTF16FromString(kv); err == nil {
+			block = append(block, u...)
+		}
+	}
+	block = append(block, 0, 0)
+	// exec.Command would connect the input to nowhere, and the prompt would
+	// close at once.
+	var si windows.StartupInfo
+	var pi windows.ProcessInformation
+	si.Cb = uint32(unsafe.Sizeof(si))
+	const flags = windows.CREATE_NEW_CONSOLE | windows.CREATE_UNICODE_ENVIRONMENT
+	err = windows.CreateProcess(comspec, line, nil, nil, false, flags|windows.CREATE_BREAKAWAY_FROM_JOB, &block[0], at, &si, &pi)
+	if errors.Is(err, windows.ERROR_ACCESS_DENIED) {
+		err = windows.CreateProcess(comspec, line, nil, nil, false, flags, &block[0], at, &si, &pi)
+	}
+	if err != nil {
+		return err
+	}
+	_ = windows.CloseHandle(pi.Thread)
+	_ = windows.CloseHandle(pi.Process)
 	return nil
 }
 
