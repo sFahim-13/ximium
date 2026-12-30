@@ -86,17 +86,17 @@ type Engine struct {
 	mu      sync.RWMutex
 	results map[string]*Result
 	running map[string]bool
-	again   map[string]bool
+	waiting map[string][]chan struct{} // callers that need one more run
 }
 
 // New makes an engine with every source.
 func New(s *sys.System) *Engine {
-	return &Engine{Sys: s, Sources: All(), results: map[string]*Result{}, running: map[string]bool{}, again: map[string]bool{}}
+	return &Engine{Sys: s, Sources: All(), results: map[string]*Result{}, running: map[string]bool{}, waiting: map[string][]chan struct{}{}}
 }
 
 // Scan runs the named sources at the same time and returns when all are done.
 // With no names it runs every quick source. A source that is already running
-// is run once more afterwards instead of twice at once.
+// may have looked too early, so it is run once more and that is waited for.
 func (e *Engine) Scan(ctx context.Context, ids ...string) {
 	forgetEntries()
 	want := map[string]bool{}
@@ -120,12 +120,18 @@ func (e *Engine) Scan(ctx context.Context, ids ...string) {
 func (e *Engine) run(ctx context.Context, src *Source) {
 	e.mu.Lock()
 	if e.running[src.ID] {
-		e.again[src.ID] = true
+		done := make(chan struct{})
+		e.waiting[src.ID] = append(e.waiting[src.ID], done)
 		e.mu.Unlock()
+		select {
+		case <-done:
+		case <-ctx.Done():
+		}
 		return
 	}
 	e.running[src.ID] = true
 	e.mu.Unlock()
+	var serving []chan struct{}
 	for {
 		start := time.Now()
 		items, err := safeScan(ctx, src, e.Sys)
@@ -148,23 +154,23 @@ func (e *Engine) run(ctx context.Context, src *Source) {
 			}
 		}
 		e.results[src.ID] = r
-		again := e.again[src.ID]
-		delete(e.again, src.ID)
-		if !again {
+		next := e.waiting[src.ID]
+		delete(e.waiting, src.ID)
+		if len(next) == 0 {
 			delete(e.running, src.ID)
 		}
 		e.mu.Unlock()
 		if e.OnDone != nil {
 			e.OnDone(*r)
 		}
-		if !again || ctx.Err() != nil {
-			if again {
-				e.mu.Lock()
-				delete(e.running, src.ID)
-				e.mu.Unlock()
-			}
+		for _, c := range serving {
+			close(c)
+		}
+		if len(next) == 0 {
 			return
 		}
+		serving = next
+		forgetEntries()
 	}
 }
 

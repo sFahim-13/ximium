@@ -78,9 +78,6 @@ func readUninstall(s *sys.System) []regEntry {
 		if name == "" || un == "" && !msi || sys.Num(v, "SystemComponent") == 1 || sys.Str(v, "ParentKeyName") != "" {
 			return
 		}
-		if l.hive == "HKCU" && l.key == "Yapp" {
-			return // Yapp cannot remove itself while it runs
-		}
 		switch sys.Str(v, "ReleaseType") {
 		case "Security Update", "Update Rollup", "Hotfix", "Update":
 			return
@@ -160,7 +157,7 @@ func scanPrograms(_ context.Context, s *sys.System) ([]Item, error) {
 			return nil // listed with its packages by the Python source
 		}
 		if strings.HasPrefix(e.name, "Yapp") && strings.EqualFold(e.key, "Yapp") {
-			return nil
+			return nil // it cannot remove itself while it runs
 		}
 		it := Item{
 			ID: "reg:" + e.hive + ":" + e.key, Kind: catalog.Program, Name: e.name, Version: e.version,
