@@ -22,6 +22,17 @@ type DriveScan struct {
 	Ms    int64      `json:"ms"`
 	At    int64      `json:"at"`
 	Table bool       `json:"table"` // read from the file table, not by walking
+	Rules int        `json:"rules"`
+}
+
+// driveRules goes up when a search finds or leaves out other things than
+// before, so that the first start after an update looks again.
+const driveRules = 2
+
+// Due reports whether it is time for the next search.
+func (d *DriveScan) Due() bool {
+	age := time.Since(time.Unix(d.At, 0))
+	return d.Rules != driveRules || age > 24*time.Hour || age < -time.Hour // the clock was wrong
 }
 
 func driveFile(s *sys.System) string { return filepath.Join(s.DataDir, "drives.json") }
@@ -34,6 +45,7 @@ func LoadDrives(s *sys.System) (d DriveScan) {
 
 // SaveDrives stores a drive scan for the "files" source to list.
 func SaveDrives(s *sys.System, d DriveScan) error {
+	d.Rules = driveRules
 	b, err := json.Marshal(d)
 	if err != nil {
 		return err

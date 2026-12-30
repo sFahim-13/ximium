@@ -158,15 +158,11 @@ func (a *App) Start(ctx context.Context) {
 // daily searches the drives and looks for updates once a day, for as long as
 // Yapp is open.
 func (a *App) daily(ctx context.Context) {
-	due := func(at int64) bool {
-		d := time.Since(time.Unix(at, 0))
-		return d > 24*time.Hour || d < -time.Hour // the clock was wrong
-	}
 	for {
-		if a.settings().Drives && due(scan.LoadDrives(a.Sys).At) {
+		if d := scan.LoadDrives(a.Sys); a.settings().Drives && d.Due() {
 			a.scanDrives(false, true)
 		}
-		if a.settings().Updates && due(a.updatesAt()) {
+		if age := time.Since(time.Unix(a.updatesAt(), 0)); a.settings().Updates && (age > 24*time.Hour || age < -time.Hour) {
 			a.checkUpdates(ctx, true)
 		}
 		select {

@@ -125,11 +125,16 @@ func SelfTest(w io.Writer) int {
 	say("")
 	sort.SliceStable(items, func(i, j int) bool { return items[i].Kind+items[i].Source < items[j].Kind+items[j].Source })
 	for _, it := range items {
-		dep := ""
+		more := ""
 		if it.Dep {
-			dep = " (dependency)"
+			more = " (dependency)"
 		}
-		say("%-8s %-12s %-44s %-18s %9s  %s%s  [%s]", it.Kind, it.Source, it.Name, it.Version, bytesText(it.Size), it.Tool, dep, strings.Join(it.Can, " "))
+		for _, k := range []string{"pkg", "regname"} { // as it is called by its installer
+			if n := it.X[k]; n != "" && n != it.Name {
+				more += " = " + n + " "
+			}
+		}
+		say("%-8s %-12s %-44s %-18s %9s  %s%s  [%s]", it.Kind, it.Source, it.Name, it.Version, bytesText(it.Size), it.Tool, more, strings.Join(it.Can, " "))
 	}
 	say("")
 	say("%d problems", bad)
