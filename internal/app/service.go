@@ -170,6 +170,16 @@ func (a *App) setPending(id string, p *pending) {
 	a.wake()
 }
 
+// settle ends a pending state, unless another one has taken its place.
+func (a *App) settle(id string, p *pending) {
+	a.liveMu.Lock()
+	if a.pending[id] == p {
+		delete(a.pending, id)
+	}
+	a.liveMu.Unlock()
+	a.wake()
+}
+
 var reUnsafe = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 
 func (a *App) logPath(it *scan.Item) string {
@@ -284,24 +294,42 @@ func (a *App) startItem(it *scan.Item) error {
 	if st := a.state(it.ID); st != nil && len(st.Procs) > 0 && !(it.Tool == "ollama" && len(st.Ports) == 0) {
 		return nil // already running, or on its way
 	}
-	a.Sys.RefreshEnv()
 	hold := a.settings().HoldGPU
-	spec, err := a.startSpec(it, hold)
+	p := &pending{state: "starting", since: time.Now(), held: hold}
+	a.liveMu.Lock()
+	if q := a.pending[it.ID]; q != nil && q.state == "starting" {
+		a.liveMu.Unlock()
+		return nil // asked twice
+	}
+	a.pending[it.ID] = p
+	a.liveMu.Unlock()
+	a.wake()
+	if err := a.launchService(it, p); err != nil {
+		a.settle(it.ID, p)
+		return err
+	}
+	return nil
+}
+
+func (a *App) launchService(it *scan.Item, p *pending) error {
+	a.Sys.RefreshEnv()
+	spec, err := a.startSpec(it, p.held)
 	if err != nil {
 		return err
 	}
 	t := catalog.Get(it.Tool)
-	if p := a.portOf(t); p > 0 {
-		if who := a.portUser(p); who != "" {
-			return fmt.Errorf("port %d is already used by %s", p, who)
+	if n := a.portOf(t); n > 0 {
+		if who := a.portUser(n); who != "" {
+			return fmt.Errorf("port %d is already used by %s", n, who)
 		}
 	}
 	pid, err := proc.Start(spec)
 	if err != nil {
 		return fmt.Errorf("%s could not start: %w", it.Name, err)
 	}
-	p := &pending{state: "starting", pid: pid, since: time.Now(), held: hold}
-	a.setPending(it.ID, p)
+	a.liveMu.Lock()
+	p.pid, p.since = pid, time.Now()
+	a.liveMu.Unlock()
 	item := *it
 	go a.awaitStart(&item, t, p, spec)
 	return nil
@@ -349,7 +377,7 @@ func (a *App) portUser(port int) string {
 
 // awaitStart follows a service until it answers, gives up, or ends.
 func (a *App) awaitStart(it *scan.Item, t *catalog.Tool, p *pending, spec proc.Spec) {
-	defer a.setPending(it.ID, nil)
+	defer a.settle(it.ID, p)
 	const patience = 5 * time.Minute
 	saved := false
 	want := a.portOf(t)
@@ -501,7 +529,7 @@ func (a *App) stopItem(it *scan.Item) error {
 	p := &pending{state: "stopping", since: time.Now()}
 	a.setPending(it.ID, p)
 	go func() {
-		defer a.setPending(it.ID, nil)
+		defer a.settle(it.ID, p)
 		if err := a.end(it, st.Procs); err != nil {
 			a.notice("error", it.Name+" did not stop", err.Error(), it.ID)
 		}

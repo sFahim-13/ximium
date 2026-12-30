@@ -8,7 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -30,14 +32,17 @@ func (a *App) ollamaURL() string {
 		h = "http://" + h
 	}
 	scheme, rest, _ := strings.Cut(h, "://")
-	host, port, ok := strings.Cut(rest, ":")
-	if !ok || port == "" {
+	host, port, err := net.SplitHostPort(rest)
+	if err != nil {
+		host, port = strings.Trim(rest, "[]"), ""
+	}
+	if _, err := strconv.ParseUint(port, 10, 16); err != nil {
 		port = "11434"
 	}
-	if host == "" || host == "0.0.0.0" || host == "[" {
+	if host == "" || host == "0.0.0.0" || host == "::" {
 		host = "127.0.0.1"
 	}
-	return scheme + "://" + host + ":" + port
+	return scheme + "://" + net.JoinHostPort(host, port)
 }
 
 func ollamaCall(ctx context.Context, base, method, path string, body any) (*http.Response, error) {

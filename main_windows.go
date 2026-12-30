@@ -57,6 +57,8 @@ func main() {
 			os.Exit(code)
 		}
 	}
+	// When Yapp is open already, that window may come to the front instead.
+	syscall.NewLazyDLL("user32.dll").NewProc("AllowSetForegroundWindow").Call(0xffffffff)
 	s := sys.Current()
 	a := app.New(s)
 	file := filepath.Join(s.DataDir, "window.json")
@@ -73,7 +75,7 @@ func main() {
 	theme := map[string]windows.Theme{"light": windows.Light, "dark": windows.Dark}[a.Theme()]
 	back := options.NewRGB(0xfb, 0xfb, 0xfa)
 	if a.Theme() == "dark" || a.Theme() == "system" && sys.Num(s.Reg.Values("HKCU", `Software\Microsoft\Windows\CurrentVersion\Themes\Personalize`, sys.View64), "AppsUseLightTheme") == 0 {
-		back = options.NewRGB(0x1b, 0x1c, 0x1e)
+		back = options.NewRGB(0x1e, 0x1f, 0x21)
 	}
 	light, lightText, dark, darkText := windows.RGB(0xe6, 0xe7, 0xe9), windows.RGB(0x3c, 0x3f, 0x44), windows.RGB(0x14, 0x15, 0x16), windows.RGB(0xc4, 0xc6, 0xca)
 	state := options.Normal
@@ -90,7 +92,7 @@ func main() {
 			}
 			http.NotFound(w, r)
 		})},
-		Bind: []any{&Window{a}},
+		Bind: []any{&Window{a}}, EnableDefaultContextMenu: true, // the page keeps it for text fields
 		OnStartup: func(c context.Context) {
 			ctx = c
 			a.Emit = func(name string, data any) { runtime.EventsEmit(c, name, data) }
@@ -110,6 +112,13 @@ func main() {
 				}
 			}
 			a.Start(c)
+		},
+		OnDomReady: func(context.Context) {
+			// Set by the toolkit for the page alone; programs started from here
+			// must not inherit them.
+			for _, k := range []string{"PIPE_FOR_SCRIPT_DEBUGGER", "ADDITIONAL_BROWSER_ARGUMENTS", "RELEASE_CHANNEL_PREFERENCE", "BROWSER_EXECUTABLE_FOLDER", "USER_DATA_FOLDER"} {
+				_ = os.Unsetenv("WEBVIEW2_" + k)
+			}
 		},
 		OnBeforeClose: func(c context.Context) bool {
 			if what := a.Unfinished(); what != "" {
@@ -134,7 +143,8 @@ func main() {
 			}
 		}},
 		Windows: &windows.Options{
-			Theme: theme, WebviewGpuIsDisabled: true, DisablePinchZoom: true, WebviewUserDataPath: filepath.Join(s.DataDir, "WebView"),
+			Theme: theme, WebviewGpuIsDisabled: true, DisablePinchZoom: true, WebviewBrowserPath: os.Getenv("YAPP_WEBVIEW2"),
+			WebviewUserDataPath: filepath.Join(s.DataDir, "WebView"),
 			CustomTheme: &windows.ThemeSettings{
 				LightModeTitleBar: light, LightModeTitleBarInactive: light, LightModeTitleText: lightText, LightModeTitleTextInactive: windows.RGB(0x8a, 0x8d, 0x93),
 				LightModeBorder: windows.RGB(0xc4, 0xc6, 0xca), LightModeBorderInactive: windows.RGB(0xd3, 0xd5, 0xd8),

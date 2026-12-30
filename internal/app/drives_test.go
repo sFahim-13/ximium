@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"yapp/internal/scan"
+	"yapp/internal/sys"
 )
 
 // rawDisk behaves like a Windows volume opened for raw reads: every offset
@@ -120,5 +121,18 @@ func TestAlignedReads(t *testing.T) {
 	}
 	if n, err := a.ReadAt(b, 30000); n != 0 || err == nil {
 		t.Errorf("far past the end: %d %v", n, err)
+	}
+}
+
+func TestOllamaAddress(t *testing.T) {
+	s := sys.Current()
+	for in, want := range map[string]string{
+		"": "http://127.0.0.1:11434", "0.0.0.0": "http://127.0.0.1:11434", "0.0.0.0:11500": "http://127.0.0.1:11500", ":11500": "http://127.0.0.1:11500",
+		"[::]:11434": "http://127.0.0.1:11434", "[::1]:11434": "http://[::1]:11434", "::": "http://127.0.0.1:11434", "https://box.local/": "https://box.local:11434", "http://10.0.0.2:80": "http://10.0.0.2:80",
+	} {
+		s.SetEnv(map[string]string{"OLLAMA_HOST": in})
+		if got := (&App{Sys: s}).ollamaURL(); got != want {
+			t.Errorf("%q: %s, want %s", in, got, want)
+		}
 	}
 }

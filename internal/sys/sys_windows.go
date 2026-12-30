@@ -109,7 +109,9 @@ func Current() *System {
 func (s *System) RefreshEnv() {
 	m := map[string]string{}
 	for _, kv := range os.Environ() {
-		if i := strings.IndexByte(kv, '='); i > 0 {
+		// The window's browser part leaves empty WEBVIEW2_ settings behind, which
+		// would confuse other programs that use the same part.
+		if i := strings.IndexByte(kv, '='); i > 0 && !strings.HasPrefix(strings.ToUpper(kv), "WEBVIEW2_") {
 			m[strings.ToUpper(kv[:i])] = kv[i+1:]
 		}
 	}

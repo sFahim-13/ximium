@@ -78,6 +78,9 @@ func readUninstall(s *sys.System) []regEntry {
 		if name == "" || un == "" && !msi || sys.Num(v, "SystemComponent") == 1 || sys.Str(v, "ParentKeyName") != "" {
 			return
 		}
+		if l.hive == "HKCU" && l.key == "Yapp" {
+			return // Yapp cannot remove itself while it runs
+		}
 		switch sys.Str(v, "ReleaseType") {
 		case "Security Update", "Update Rollup", "Hotfix", "Update":
 			return
