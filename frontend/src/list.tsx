@@ -51,7 +51,7 @@ const C = {
   cpu: { key: 'cpu', label: 'CPU', w: 52, right: true, down: true, cell: (_, st) => st && cpu(st.cpu) },
   mem: { key: 'mem', label: 'Memory', w: 72, right: true, down: true, cell: (_, st) => st && size(st.mem) },
   since: { key: 'since', label: 'Running for', w: 96, right: true, min: 620, cell: (_, st) => st?.since && span(Date.now() - st.since) },
-  params: { key: 'params', label: 'Params', title: 'Parameters', w: 56, right: true, down: true, cell: (r) => item(r) && factOf(item(r)!, 'Parameters') },
+  params: { key: 'params', label: 'Params', title: 'Parameters', w: 56, right: true, down: true, min: 700, cell: (r) => item(r) && factOf(item(r)!, 'Parameters') },
   quant: { key: 'quant', label: 'Quant', title: 'Quantisation', w: 68, min: 560, cell: (r) => item(r) && factOf(item(r)!, 'Quantisation') },
   context: { key: 'context', label: 'Context', w: 58, right: true, down: true, min: 840, cell: (r) => { const n = item(r) ? context(item(r)!) : 0; return n ? Math.round(n / 1024) + 'K' : '' } },
   latest: { key: 'latest', label: 'New version', w: 132, cell: (r) => <Latest r={r} /> },
@@ -136,7 +136,7 @@ function Name({ r, st }: { r: Thing; st?: State }) {
       <Dot st={st} />
       {i ? <ItemIcon item={i} /> : o!.tool || o!.brand ? <BrandIcon brand={o!.brand} name={o!.name} /> : <SourceIcon source="windows" />}
       <Title text={(i ?? o!).name} />
-      {copies > 0 && !only && <span class="twice" title={`This model is on the PC ${copies + 1} times`}>{copies + 1} copies</span>}
+      {copies > 0 && !only && <span class="twice" title={`This model is on the PC ${copies + 1} times`} aria-label={copies + 1 + ' copies'}>×{copies + 1}</span>}
       <span class="b">
         {i?.path && (only || i.source === 'file' || i.source === 'venv') ? <Within dir={copies ? spotOf(i.id) : homeOf(i.path, i.name)} />
           : <span>{i ? about(i) : o!.path}</span>}
