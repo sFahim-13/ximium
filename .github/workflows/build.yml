@@ -11,9 +11,41 @@ permissions:
   contents: read
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Get the tools
+        run: |
+          npm install -g playwright@1.63.0
+          playwright install --with-deps chromium
+          cd frontend && npm ci && npm run build
+      - name: Look at the code
+        run: |
+          test -z "$(gofmt -l cmd internal ./*.go)"
+          go vet ./...
+          GOOS=windows go vet -tags desktop,production ./...
+      - name: Test
+        run: go test ./...
+      - name: Use the window
+        if: success() || failure()
+        run: |
+          go build -o /tmp/devserver ./cmd/devserver
+          /tmp/devserver -root "$(mktemp -d)" -pace 0.3 &
+          NODE_PATH=$(npm root -g) node frontend/test/window.mjs
+
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -27,27 +59,14 @@ jobs:
       - name: Get the tools
         run: |
           sudo apt-get update -q
-          sudo apt-get install -yq nsis ntfs-3g
+          sudo apt-get install -yq nsis
           go install github.com/tc-hib/go-winres@v0.3.3
-          npm install -g playwright@1.63.0
-          playwright install --with-deps chromium
-          (cd frontend && npm ci)
+          cd frontend && npm ci
       - name: Build
         run: |
           version=${GITHUB_REF_NAME#v}
           [[ $GITHUB_REF_TYPE == tag ]] || version=0.0.$GITHUB_RUN_NUMBER
           build/build.sh "$version" out
-      - name: Test
-        run: |
-          test -z "$(gofmt -l cmd internal ./*.go)"
-          go vet ./...
-          GOOS=windows go vet -tags desktop,production ./...
-          go test ./...
-      - name: Use the window
-        run: |
-          go build -o /tmp/devserver ./cmd/devserver
-          /tmp/devserver -root "$(mktemp -d)" -pace 0.3 &
-          NODE_PATH=$(npm root -g) node frontend/test/window.mjs
       - uses: actions/upload-artifact@v7
         with:
           name: Ximium-setup
@@ -82,7 +101,7 @@ jobs:
 
   release:
     if: github.ref_type == 'tag'
-    needs: [build, windows]
+    needs: [test, windows]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
