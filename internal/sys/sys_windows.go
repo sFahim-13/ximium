@@ -11,6 +11,8 @@ import (
 
 type winReg struct{}
 
+type shellEnv struct{} // the registry says it all
+
 func hive(h string) registry.Key {
 	if h == "HKLM" {
 		return registry.LOCAL_MACHINE
@@ -83,7 +85,7 @@ func (winReg) Values(h, path string, v int) map[string]any {
 
 // Current describes the PC Ximium is running on.
 func Current() *System {
-	s := &System{Windows: true, Reg: winReg{}}
+	s := &System{OS: "windows", Windows: true, Reg: winReg{}}
 	folder := func(id *windows.KNOWNFOLDERID, fallback string) string {
 		if p, err := windows.KnownFolderPath(id, windows.KF_FLAG_DEFAULT); err == nil && p != "" {
 			return p
@@ -209,3 +211,8 @@ func Real(p string) string {
 	}
 	return strings.TrimPrefix(real, `\\?\`)
 }
+
+func writable(string) bool { return true }
+
+// TerminalFinds is only needed on Linux and Mac.
+func (s *System) TerminalFinds(cmd string) bool { return s.Which(cmd) != "" }

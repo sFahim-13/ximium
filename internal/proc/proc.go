@@ -5,9 +5,11 @@ package proc
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Proc is one running program.
@@ -30,8 +32,9 @@ type Listener struct {
 }
 
 type detail struct {
-	exe  string
-	args []string
+	exe   string
+	args  []string
+	young bool // it may still turn into another program
 }
 
 type key struct {
@@ -53,16 +56,26 @@ func (t *Table) List() ([]Proc, error) {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	next := make(map[key]detail, len(ps))
+	next, now := make(map[key]detail, len(ps)), time.Now().UnixMilli()
 	for i := range ps {
 		p := &ps[i]
 		k := key{p.PID, p.Start}
 		d, ok := t.known[k]
-		if !ok {
-			d.exe, d.args = inspect(p.PID)
+		if !ok || d.young {
+			exe, args := inspect(p.PID)
+			// A title that a program gives itself says less than its command line.
+			if !ok || exe != "" && (exe != d.exe || len(args) != 1 || len(d.args) < 2) {
+				d.exe, d.args = exe, args
+			}
+			// On Linux and macOS it is a copy of its parent at first, and launchers
+			// such as env turn into what they launch.
+			d.young = runtime.GOOS != "windows" && now-p.Start < 6000
 		}
 		next[k] = d
 		p.Exe, p.Args = d.exe, d.args
+		if d.exe != "" {
+			p.Name = filepath.Base(d.exe) // Linux and macOS cut it short
+		}
 	}
 	t.known = next
 	return ps, nil

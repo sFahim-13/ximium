@@ -53,7 +53,7 @@ func TestMatch(t *testing.T) {
 	}
 	ls := []proc.Listener{{Port: 5679, PID: 20}, {Port: 5678, PID: 20}, {Port: 11434, PID: 31}, {Port: 5173, PID: 53}, {Port: 8080, PID: 61, Open: true},
 		{Port: 8888, PID: 70}, {Port: 8000, PID: 71}, {Port: 135, PID: 90, Open: true}, {Port: 8188, PID: 80}, {Port: 9999, PID: 95}, {Port: 445, PID: 4}, {Port: 27036, PID: 97}}
-	got, others := Match(items, ps, ls, map[int]float64{20: 1.26, 21: 2}, `C:\Windows`, nil)
+	got, others := Match(items, ps, ls, map[int]float64{20: 1.26, 21: 2}, `C:\Windows`, nil, nil)
 
 	check := func(id string, pids, count int, url string) *State {
 		t.Helper()
@@ -100,5 +100,38 @@ func TestMeter(t *testing.T) {
 	}
 	if got := m.Read([]proc.Proc{{PID: 1, Start: 2, CPU: 2e9}}); got[1] != 0 {
 		t.Error("a new program with an old number inherited its processor time")
+	}
+}
+
+// Node.js programs can change what they are called, and then nothing is left of
+// their command line.
+func TestTitles(t *testing.T) {
+	node := "/home/a/.local/opt/node/bin/node"
+	items := []scan.Item{
+		{ID: "n8n", Kind: "service", Tool: "n8n", Source: "npm", Path: "/home/a/.local/lib/node_modules/n8n"},
+		{ID: "claw", Kind: "service", Tool: "openclaw", Source: "npm", Path: "/home/a/.local/lib/node_modules/openclaw"},
+		{ID: "red", Kind: "service", Tool: "node-red", Source: "npm", Path: "/home/a/.local/lib/node_modules/node-red"},
+	}
+	ps := []proc.Proc{
+		{PID: 10, PPID: 1, Exe: node, Args: []string{"n8n start"}, Start: 1},
+		{PID: 11, PPID: 10, Exe: node, Args: []string{"n8n task-runner"}, Start: 2},
+		{PID: 20, PPID: 1, Exe: node, Args: []string{"openclaw-gateway"}, Start: 3},
+		{PID: 30, PPID: 1, Exe: node, Args: []string{"something else"}, Start: 4},
+		{PID: 31, PPID: 30, Exe: "/usr/bin/helper", Start: 5},
+		{PID: 40, PPID: 1, Exe: node, Args: []string{"claude-code-router"}, Start: 6},
+	}
+	ls := []proc.Listener{{Port: 5678, PID: 10}, {Port: 1880, PID: 31}}
+	got, _ := Match(items, ps, ls, nil, "", nil, map[int]string{30: "red", 99: "claw"})
+	if st := got["n8n"]; st == nil || st.PID != 10 || len(st.Procs) != 2 || st.URL != "http://localhost:5678" {
+		t.Errorf("n8n: %+v", st)
+	}
+	if st := got["claw"]; st == nil || st.PID != 20 {
+		t.Errorf("openclaw: %+v", st)
+	}
+	if st := got["red"]; st == nil || st.PID != 30 || len(st.Procs) != 2 || st.URL != "http://localhost:1880" {
+		t.Errorf("started by Ximium: %+v", st)
+	}
+	if len(got) != 3 {
+		t.Errorf("too much was recognised: %+v", got)
 	}
 }

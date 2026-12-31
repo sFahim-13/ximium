@@ -14,7 +14,7 @@ import (
 
 func (r *rig) searched() {
 	r.t.Helper()
-	if err := scan.SaveDrives(r.Sys, scan.WalkDrives(r.ctx, r.Sys, false)); err != nil {
+	if err := scan.SaveDrives(r.Sys, scan.WalkDrives(r.ctx, r.Sys, false, false)); err != nil {
 		r.t.Fatal(err)
 	}
 	r.Eng.Scan(r.ctx, "files")

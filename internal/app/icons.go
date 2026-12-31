@@ -1,6 +1,8 @@
 package app
 
 import (
+	"bytes"
+	"errors"
 	"net/http"
 	"net/url"
 	"os"
@@ -33,7 +35,10 @@ func (a *App) ServeIcon(w http.ResponseWriter, r *http.Request) {
 			}
 		} else {
 			path, index := splitIcon(it.X["icon"])
-			b, _ = shell.Icon(path, index, 48)
+			if b, err = shell.Icon(path, index, 48); errors.Is(err, shell.ErrSlow) {
+				w.WriteHeader(http.StatusNoContent) // perhaps next time
+				return
+			}
 		}
 		v, _ = a.icons.LoadOrStore(ref, b)
 	}
@@ -44,7 +49,7 @@ func (a *App) ServeIcon(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "max-age=86400")
 	kind := http.DetectContentType(b)
-	if strings.EqualFold(filepath.Ext(it.X["logo"]), ".svg") {
+	if strings.EqualFold(filepath.Ext(it.X["logo"]), ".svg") || strings.HasPrefix(kind, "text/") && bytes.Contains(b[:min(1024, len(b))], []byte("<svg")) {
 		kind = "image/svg+xml"
 	}
 	w.Header().Set("Content-Type", kind)

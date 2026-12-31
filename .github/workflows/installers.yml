@@ -1,0 +1,185 @@
+# Tries the one-click installers for real, on computers that are new to it:
+# installs every tool, starts and stops the services, and removes them again.
+# Start it by hand before a release.
+name: Installers
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  program:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27'
+      - name: Build
+        run: |
+          mkdir program
+          cp test/installers.sh program/
+          CGO_ENABLED=0 go build -o program/ximium .
+          GOOS=windows go build -o program/ximium.exe .
+      - uses: actions/upload-artifact@v7
+        with:
+          name: program
+          path: program
+
+  program-mac:
+    runs-on: macos-26-intel # GitHub has more of these than of the new ones
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27'
+      - name: Build
+        run: |
+          mkdir program
+          cp test/installers.sh program/
+          GOARCH=arm64 CGO_ENABLED=1 go build -o program/ximium .
+      - uses: actions/upload-artifact@v7
+        with:
+          name: program-mac
+          path: program
+
+  linux:
+    needs: program
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Agents on Ubuntu
+            image: ubuntu:26.04
+            tools: node uv:update claude-code:update codex:update gemini-cli:update copilot-cli opencode qwen-code kimi-code goose cline kilo crush amp droid pi mistral-vibe aider hyperframes mcp-inspector hf:update crewai
+          - name: Apps on Ubuntu
+            image: ubuntu:26.04
+            tools: pnpm python bun:update git:update gh:update ffmpeg:update vscode:update antigravity zed:update cursor lm-studio jan cherry-studio pinokio
+          - name: Services on Debian
+            image: debian:13
+            tools: n8n:start node-red:start:update omniroute:start openclaw
+          - name: Python services on Ubuntu
+            image: ubuntu:26.04
+            tools: jupyterlab:start:update langflow:start open-webui:start whisper
+          - name: Models on Fedora
+            image: fedora:latest
+            tools: ollama:start:update llama-cpp:update git:update ffmpeg:update codex:update gemini-cli:update
+          - name: Arch Linux
+            image: archlinux:latest
+            tools: git ffmpeg n8n:start codex:update vscode:update
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: program
+      - name: Make it somebody's computer
+        run: |
+          if command -v apt-get > /dev/null; then apt-get update -q && apt-get install -yq ca-certificates curl sudo
+          elif command -v dnf > /dev/null; then dnf install -yq sudo which util-linux
+          else pacman -Syu --noconfirm --quiet sudo which; fi
+          useradd -m -s /bin/bash me
+          echo 'me ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/me
+          printf '#!/bin/sh\nexec sudo -n "$@"\n' > /usr/local/bin/pkexec # nobody is there to type a password
+          install -m 755 ximium installers.sh /usr/local/bin/
+          chmod 755 /usr/local/bin/pkexec
+      - name: Install, start, stop, remove
+        run: su - me -c "installers.sh /usr/local/bin/ximium /home/me/report.txt ${{ matrix.tools }}"
+
+  containers:
+    needs: program
+    name: Docker on Ubuntu
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: program
+      - name: Make it a computer without Docker
+        run: |
+          sudo apt-get update -q
+          sudo apt-get purge -yq 'docker*' containerd.io moby-engine moby-cli moby-containerd moby-runc moby-buildx moby-compose || true
+          sudo rm -rf /var/lib/docker /etc/docker
+          sudo useradd -m -s /bin/bash me
+          echo 'me ALL=(ALL) NOPASSWD: ALL' | sudo tee /etc/sudoers.d/me
+          printf '#!/bin/sh\nexec sudo -n "$@"\n' | sudo tee /usr/local/bin/pkexec
+          sudo install -m 755 ximium installers.sh /usr/local/bin/
+          sudo chmod 755 /usr/local/bin/pkexec
+      - name: Install Docker
+        run: sudo su - me -c "/usr/local/bin/ximium --do - install docker"
+      - name: Install, start, stop, remove
+        run: sudo su - me -c "installers.sh /usr/local/bin/ximium /home/me/report.txt qdrant:start pgvector:start redis:start"
+
+  mac:
+    needs: program-mac
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Agents on a Mac
+            tools: node uv:update claude-code:update codex:update gemini-cli:update copilot-cli opencode qwen-code kimi-code goose cline kilo crush amp droid pi mistral-vibe aider hf:update
+          - name: Apps on a Mac
+            tools: python bun:update gh:update vscode:update cursor antigravity zed:update kiro claude-desktop chatgpt pinokio
+          - name: More apps on a Mac
+            tools: lm-studio jan cherry-studio msty anythingllm comfyui antigravity-ide trae devin
+          - name: Services on a Mac
+            tools: n8n:start ollama:start:update llama-cpp:update jupyterlab:start:update node-red:start:update open-webui:start
+          - name: Homebrew on a Mac
+            homebrew: true
+            tools: ffmpeg:update uv:update goose vscode:update
+    name: ${{ matrix.name }}
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: program-mac
+      - name: Make it a new Mac
+        if: ${{ !matrix.homebrew }}
+        run: |
+          sudo mv /opt/homebrew /opt/homebrew.away
+          sudo mv /usr/local/bin /usr/local/bin.away
+          sudo mkdir /usr/local/bin
+      - name: Install, start, stop, remove
+        run: |
+          mkdir -p "$RUNNER_TEMP/me/Library"
+          chmod +x ximium
+          env -i HOME="$RUNNER_TEMP/me" USER="$USER" LOGNAME="$USER" SHELL=/bin/zsh TMPDIR="$TMPDIR" LANG=en_US.UTF-8 PATH=/usr/bin:/bin:/usr/sbin:/sbin \
+            bash installers.sh "$PWD/ximium" "$PWD/report.txt" ${{ matrix.tools }}
+
+  windows:
+    needs: program
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Agents on Windows
+            tools: uv claude-code:old=Anthropic.ClaudeCode codex gemini-cli:update copilot-cli opencode qwen-code kimi-code goose cline kilo crush amp droid pi mistral-vibe aider hf:update
+          - name: Apps on Windows
+            tools: bun:old=Oven-sh.Bun gh:old=GitHub.cli pnpm ffmpeg ollama:start llama-cpp vscode:old=Microsoft.VisualStudioCode zed jan:keep cherry-studio lm-studio
+          - name: Services on Windows
+            tools: node-red:start:update jupyterlab:start:update open-webui:start langflow:start
+          - name: n8n on Windows
+            tools: n8n:start
+          - name: OmniRoute on Windows
+            tools: omniroute:start
+    name: ${{ matrix.name }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: program
+      - name: Turn winget on
+        run: |
+          Add-AppxPackage -RegisterByFamilyName -MainPackage Microsoft.DesktopAppInstaller_8wekyb3d8bbwe -ErrorAction Continue
+          winget --version
+      - name: Install, start, stop, remove
+        shell: bash
+        run: bash installers.sh "$PWD/ximium.exe" "$PWD/report.txt" ${{ matrix.tools }}

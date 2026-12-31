@@ -166,6 +166,9 @@ func Interrupt(pid int) error {
 	}
 }
 
+// Ask asks a program without a window to end by itself.
+func Ask(pid int) error { return Interrupt(pid) }
+
 // InterruptMain is what the short-lived copy runs. It returns an exit code.
 func InterruptMain(arg string) int {
 	pid, err := strconv.ParseUint(arg, 10, 32)

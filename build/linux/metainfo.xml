@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.ximworks.ximium</id>
+  <name>Ximium</name>
+  <summary>Finds, runs and installs local AI tools</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <developer id="com.ximworks"><name>XIM</name></developer>
+  <description>
+    <p>All your AI tools in one small window: services such as n8n and ComfyUI, coding agents, local models, packages, runtimes and programs.</p>
+    <p>Ximium finds what is installed, starts and stops it, updates and removes it, and installs new tools with one click. GPU hold keeps the graphics card free while you need it for other work.</p>
+  </description>
+  <launchable type="desktop-id">ximium.desktop</launchable>
+  <url type="homepage">https://ximworks.com/ximium</url>
+  <url type="bugtracker">https://github.com/sFahim-13/ximium/issues</url>
+  <url type="vcs-browser">https://github.com/sFahim-13/ximium</url>
+  <screenshots>
+    <screenshot type="default"><image>https://raw.githubusercontent.com/sFahim-13/ximium/main/docs/list-light.png</image></screenshot>
+  </screenshots>
+  <content_rating type="oars-1.1" />
+  <releases><release version="@VERSION@" date="@DATE@" /></releases>
+</component>

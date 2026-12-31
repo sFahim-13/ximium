@@ -26,20 +26,21 @@ const (
 
 // Task is what the window shows.
 type Task struct {
-	ID       string  `json:"id"`
-	Kind     string  `json:"kind"` // install, update, uninstall, pull, delete
-	Title    string  `json:"title"`
-	Item     string  `json:"item,omitempty"`
-	Tool     string  `json:"tool,omitempty"`
-	State    string  `json:"state"`
-	Step     string  `json:"step,omitempty"`
-	Progress float64 `json:"progress"` // 0 to 1, or -1 when not known
-	Err      string  `json:"err,omitempty"`
-	Note     string  `json:"note,omitempty"` // something worth knowing although it worked
-	Fix      *Fix    `json:"fix,omitempty"`
-	Added    int64   `json:"added"`
-	Started  int64   `json:"started,omitempty"`
-	Ended    int64   `json:"ended,omitempty"`
+	ID       string   `json:"id"`
+	Kind     string   `json:"kind"` // install, update, uninstall, pull, delete
+	Title    string   `json:"title"`
+	Item     string   `json:"item,omitempty"`
+	Items    []string `json:"items,omitempty"` // when it is about several
+	Tool     string   `json:"tool,omitempty"`
+	State    string   `json:"state"`
+	Step     string   `json:"step,omitempty"`
+	Progress float64  `json:"progress"` // 0 to 1, or -1 when not known
+	Err      string   `json:"err,omitempty"`
+	Note     string   `json:"note,omitempty"` // something worth knowing although it worked
+	Fix      *Fix     `json:"fix,omitempty"`
+	Added    int64    `json:"added"`
+	Started  int64    `json:"started,omitempty"`
+	Ended    int64    `json:"ended,omitempty"`
 }
 
 // Fix is a button that does something about the note.
@@ -52,6 +53,7 @@ type Fix struct {
 // Spec describes a task to add.
 type Spec struct {
 	Kind, Title, Item, Tool string
+	Items                   []string
 	Lane                    string // tasks in one lane run one at a time
 	Run                     func(ctx context.Context, r *Run) error
 }
@@ -75,6 +77,8 @@ type entry struct {
 // Manager owns the queue.
 type Manager struct {
 	Emit func(Task)
+	// Words changes the texts that people read, for systems other than Windows.
+	Words func(string) string
 
 	mu    sync.Mutex
 	list  []*entry
@@ -96,7 +100,7 @@ func (m *Manager) Add(s Spec) Task {
 	m.seq++
 	ctx, cancel := context.WithCancel(context.Background())
 	e := &entry{spec: s, ctx: ctx, cancel: cancel, Task: Task{ID: "t" + strconv.Itoa(m.seq), Kind: s.Kind, Title: s.Title,
-		Item: s.Item, Tool: s.Tool, State: Queued, Progress: -1, Added: time.Now().UnixMilli()}}
+		Item: s.Item, Items: s.Items, Tool: s.Tool, State: Queued, Progress: -1, Added: time.Now().UnixMilli()}}
 	m.list = append(m.list, e)
 	if len(m.list) > 200 {
 		m.trim(100)
@@ -144,7 +148,7 @@ func (m *Manager) run(e *entry) {
 	case e.ctx.Err() != nil || errors.Is(err, context.Canceled):
 		e.State = Cancelled
 	case err != nil:
-		e.State, e.Err = Failed, sentence(err.Error())
+		e.State, e.Err = Failed, m.words(sentence(err.Error()))
 	default:
 		e.State, e.Progress = Done, 1
 	}
@@ -157,6 +161,13 @@ func (m *Manager) run(e *entry) {
 	e.cancel()
 	m.emit(t)
 	m.next()
+}
+
+func (m *Manager) words(s string) string {
+	if m.Words == nil {
+		return s
+	}
+	return m.Words(s)
 }
 
 func safely(f func() error) (err error) {
@@ -289,13 +300,16 @@ func (r *Run) change(now bool, f func(*Task)) {
 
 // Step says what is happening now, and forgets the progress of the last step.
 func (r *Run) Step(format string, a ...any) {
-	s := fmt.Sprintf(format, a...)
+	s := r.m.words(fmt.Sprintf(format, a...))
 	r.Line("— " + s)
 	r.change(true, func(t *Task) { t.Step, t.Progress = s, -1 })
 }
 
 // Detail refines the text of the current step without touching the log.
-func (r *Run) Detail(s string) { r.change(false, func(t *Task) { t.Step = s }) }
+func (r *Run) Detail(s string) {
+	s = r.m.words(s)
+	r.change(false, func(t *Task) { t.Step = s })
+}
 
 // Progress reports how far the current step is, from 0 to 1.
 func (r *Run) Progress(f float64) {
@@ -307,6 +321,7 @@ func (r *Run) Item(id string) { r.change(true, func(t *Task) { t.Item = id }) }
 
 // Note leaves a remark on the finished task, with a button if there is one.
 func (r *Run) Note(text string, fix *Fix) {
+	text = r.m.words(text)
 	r.change(true, func(t *Task) { t.Note, t.Fix = text, fix })
 }
 

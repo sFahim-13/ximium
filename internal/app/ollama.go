@@ -8,9 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -22,28 +20,7 @@ import (
 	"ximium/internal/tasks"
 )
 
-// ollamaURL is where this PC's Ollama listens.
-func (a *App) ollamaURL() string {
-	h := strings.TrimSuffix(a.Sys.Env("OLLAMA_HOST"), "/")
-	if h == "" {
-		return "http://127.0.0.1:11434"
-	}
-	if !strings.Contains(h, "://") {
-		h = "http://" + h
-	}
-	scheme, rest, _ := strings.Cut(h, "://")
-	host, port, err := net.SplitHostPort(rest)
-	if err != nil {
-		host, port = strings.Trim(rest, "[]"), ""
-	}
-	if _, err := strconv.ParseUint(port, 10, 16); err != nil {
-		port = "11434"
-	}
-	if host == "" || host == "0.0.0.0" || host == "::" {
-		host = "127.0.0.1"
-	}
-	return scheme + "://" + net.JoinHostPort(host, port)
-}
+func (a *App) ollamaURL() string { return scan.OllamaURL(a.Sys) }
 
 func ollamaCall(ctx context.Context, base, method, path string, body any) (*http.Response, error) {
 	b, err := json.Marshal(body)
@@ -121,7 +98,7 @@ func (a *App) unload(model string) error {
 }
 
 func (a *App) runModel(it *scan.Item) error {
-	if a.settings().HoldGPU {
+	if a.hold() {
 		return errors.New("GPU hold is on, so Ximium will not load a model. Turn it off at the bottom of the window first")
 	}
 	ollama := a.ollamaExe()

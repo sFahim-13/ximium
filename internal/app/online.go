@@ -16,7 +16,7 @@ import (
 
 // Hit is something found online that can be installed.
 type Hit struct {
-	Via     string `json:"via"`  // winget, npm, uv, ollama
+	Via     string `json:"via"`  // winget, npm, uv, ollama, brew, cask, flatpak, system
 	Name    string `json:"name"` // what to install
 	Title   string `json:"title"`
 	Version string `json:"version,omitempty"`
@@ -46,7 +46,7 @@ func (a *App) search(ctx context.Context, via, q string) ([]Hit, error) {
 	case "ollama":
 		return searchModels(ctx, q)
 	}
-	return nil, errors.New("unknown source")
+	return a.unixSearch(ctx, via, q)
 }
 
 func (a *App) searchWinget(ctx context.Context, q string) ([]Hit, error) {

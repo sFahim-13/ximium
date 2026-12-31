@@ -104,7 +104,7 @@ func modMilli(path string) int64 {
 
 func modTime(path string) int64 {
 	if st, err := os.Stat(path); err == nil {
-		if t := st.ModTime().Unix(); t > 0 {
+		if t := st.ModTime().Unix(); t > 946684800 { // archives without dates end up in 1980
 			return t
 		}
 	}
@@ -198,6 +198,18 @@ func oneLine(s string) string {
 		s = strings.TrimSpace(s[:cut]) + "…"
 	}
 	return s
+}
+
+// capital starts a description the way the others start, unless it begins with
+// a name such as "iPhone" or "x265".
+func capital(s string) string {
+	word, _, _ := strings.Cut(s, " ")
+	for _, c := range word {
+		if (c < 'a' || c > 'z') && c != '-' && c != ',' {
+			return s
+		}
+	}
+	return strings.ToUpper(s[:min(1, len(s))]) + s[min(1, len(s)):]
 }
 
 func webURL(s string) string {

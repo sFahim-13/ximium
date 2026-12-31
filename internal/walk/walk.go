@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -70,16 +71,22 @@ func lower(b []byte) []byte {
 }
 
 // skipAnywhere are folder names that never hold anything worth listing:
-// Windows itself, version control, caches, and what package managers and
-// browsers unpack by the ten thousand.
+// Windows itself, version control, caches, what package managers and browsers
+// unpack by the ten thousand, and what a Mac keeps for itself.
 var skipAnywhere = set(`$recycle.bin|system volume information|$winreagent|$windows.~bt|$windows.~ws|windowsapps|winsxs|recovery|package cache|
 	windows kits|microsoft visual studio|reference assemblies|inetcache|steamapps|
 	.git|.svn|.hg|node_modules|bower_components|site-packages|__pycache__|.tox|.mypy_cache|.pytest_cache|.ruff_cache|.ipynb_checkpoints|
 	.gradle|.m2|.ivy2|.konan|.nuget|.cargo|.rustup|.bun|.npm|npm-cache|_cacache|.pnpm-store|.yarn|.pub-cache|.next|.nuxt|.turbo|.parcel-cache|.angular|.terraform|
-	cache_data|code cache|gpucache|shadercache|cachestorage|indexeddb|service worker|blob_storage`)
+	cache_data|code cache|gpucache|shadercache|cachestorage|indexeddb|service worker|blob_storage|
+	.linuxbrew|.trash|.trashes|.spotlight-v100|.fseventsd|.documentrevisions-v100|mobilesync|clouddocs|callhistorydb|callhistorytransactions|addressbook|fileprovider`)
 
 // skipInside are names that only say something together with the folder above.
-var skipInside = set(`android/sdk|uv/cache|pip/cache|go/pkg|microsoft/windows|microsoft/edge|google/chrome|mozilla/firefox|bravesoftware/brave-browser`)
+var skipInside = set(`android/sdk|uv/cache|pip/cache|go/pkg|microsoft/windows|microsoft/edge|google/chrome|mozilla/firefox|bravesoftware/brave-browser|
+	share/trash|share/flatpak|share/containers|share/docker|drive_c/windows|.cache/mozilla|.config/google-chrome|.config/chromium`)
+
+// skipEndings are folders that a Mac shows as one file. Opening the first ones
+// makes it ask whether Ximium may see the photos or the music.
+var skipEndings = []string{".photoslibrary", ".musiclibrary", ".tvlibrary", ".imovielibrary", ".fcpbundle", ".framework"}
 
 func set(names string) map[string]bool {
 	m := map[string]bool{}
@@ -98,10 +105,17 @@ func Skip(parent, name string) bool {
 		return true
 	case up == "":
 		return n == "windows" || n == "windows.old" || n == "perflogs" || n == "msocache"
+	case strings.HasPrefix(n, "com.apple."), strings.HasPrefix(n, ".trash-"):
+		return true
 	case n == "extensions":
 		return up[0] == '.' // .vscode and its relatives
 	case n == "pkgs":
 		return strings.Contains(up, "conda") || strings.Contains(up, "mamba") || strings.Contains(up, "miniforge")
+	}
+	for _, e := range skipEndings {
+		if strings.HasSuffix(n, e) {
+			return true
+		}
 	}
 	return false
 }
@@ -187,6 +201,9 @@ func Walk(ctx context.Context, roots, exclude []string, idle bool, st *Stats) []
 			f.Close()
 			st.Dirs.Add(1)
 			st.Files.Add(int64(len(ents)))
+			if strings.HasSuffix(d.name, ".app") && slices.ContainsFunc(ents, func(e fs.DirEntry) bool { return e.Name() == "Contents" }) {
+				continue // a program on a Mac
+			}
 			venv := false
 			for _, e := range ents {
 				name := e.Name()

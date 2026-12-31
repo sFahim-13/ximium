@@ -1,0 +1,63 @@
+agent     app        Claude                         1.9.241        =claude-desktop launch,update,uninstall,reveal,web exe:/Applications/Claude.app/Contents/MacOS/Claude
+agent     cask       Codex                          0.80.0         =codex terminal,update,uninstall,reveal,config,web exe:/opt/homebrew/Caskroom/codex/0.80.0/codex-aarch64-apple-darwin pkg:codex
+agent     cask       Cursor                         2.6.18         =cursor launch,update,uninstall,reveal,config,web exe:/Applications/Cursor.app/Contents/MacOS/Cursor pkg:cursor
+agent     cask       Visual Studio Code             1.112.0        =vscode launch,update,uninstall,reveal,config,web exe:/Applications/Visual Studio Code.app/Contents/MacOS/Electron pkg:visual-studio-code
+agent     extension  Claude Code for VS Code        2.3.14         =claude-code uninstall,reveal,web
+agent     extension  Cline                          3.58.0         =cline uninstall,reveal,web
+agent     extension  GitHub Copilot Chat            0.41.2         =copilot-cli uninstall,reveal,web
+agent     mcp        context7                                      config
+agent     mcp        filesystem                                    config
+agent     mcp        github                                        config
+agent     mcp        n8n                                           config
+agent     mcp        playwright                                    config
+agent     npm        Gemini CLI                     0.38.1         =gemini-cli terminal,update,uninstall,reveal,config,web pkg:@google/gemini-cli
+agent     standalone Claude Code                    2.3.14         =claude-code update,terminal,uninstall,reveal,config,web exe:/Users/dev/.local/bin/claude
+agent     uv         Aider                          0.86.1         =aider terminal,update,uninstall,reveal,web pkg:aider-chat
+agent     uv         Hugging Face CLI               1.4.0          =hf terminal,update,uninstall,reveal,web pkg:huggingface-hub
+model     huggingface FLUX.2-klein-4B                               delete,reveal,web
+model     huggingface faster-whisper-large-v3                       delete,reveal,web
+model     huggingface lj_speech                                     delete,reveal,web
+model     lmstudio   GLM-4.7-Q2_K                                  delete,reveal,web
+model     lmstudio   Qwen3.5-9B-Q4_K_M                             delete,reveal,web
+model     lmstudio   gpt-oss-20b-Q4_K_M                            delete,reveal,web
+model     lmstudio   mmproj-Qwen3.5-9B-BF16                        delete,reveal,web
+model     ollama     gemma4:e4b                                    run,update,delete,reveal,web
+model     ollama     llama3.2:3b                                   run,update,delete,reveal,web
+model     ollama     nomic-embed-text:latest                       run,update,delete,reveal,web
+model     ollama     qwen3-coder:30b                               run,update,delete,reveal,web
+model     ollama     qwen3.8:27b                                   run,update,delete,reveal,web
+model     ollama     someone/my-writer:7b                          run,update,delete,reveal,web
+package   brew       jq                             1.8.1          update,uninstall,reveal,web pkg:jq
+package   brew       openssl@3                      3.6.0          dep update,uninstall,reveal,web pkg:openssl@3
+package   brew       x265                           4.1            dep update,uninstall,reveal,web pkg:x265
+package   cargo      tauri-cli                      2.9.6          uninstall,reveal,web pkg:tauri-cli
+package   extension  Prettier - Code formatter      11.0.2         uninstall,reveal,web
+package   extension  Python                         2026.18.0      uninstall,reveal,web
+package   extension  Python                         2026.20.0      uninstall,reveal,web
+package   npm        npm                            11.21.3        dep update,uninstall,reveal pkg:npm
+package   npm        pm2                            6.0.14         update,uninstall,reveal,web pkg:pm2
+package   npm        typescript                     5.9.3          update,uninstall,reveal,web pkg:typescript
+package   npm        vercel                         50.1.6         update,uninstall,reveal,web pkg:vercel
+program   app        Google Chrome                  145.0.7632.75  launch,uninstall,reveal exe:/Applications/Google Chrome.app/Contents/MacOS/Google Chrome
+program   app        VLC                            3.0.21         launch,uninstall,reveal exe:/Applications/VLC.app/Contents/MacOS/VLC
+program   appstore   Pages                          15.1           launch,uninstall,reveal exe:/Applications/Pages.app/Contents/MacOS/Pages
+program   cask       Firefox                        148.0          launch,update,uninstall,reveal exe:/Applications/Firefox.app/Contents/MacOS/firefox pkg:firefox
+runtime   brew       FFmpeg                         8.0.1          =ffmpeg terminal,update,uninstall,reveal,web exe:/opt/homebrew/Cellar/ffmpeg/8.0.1_2/bin/ffmpeg pkg:ffmpeg
+runtime   brew       Git                            2.52.0         =git terminal,update,uninstall,reveal,web exe:/opt/homebrew/Cellar/git/2.52.0/bin/git pkg:git
+runtime   brew       GitHub CLI                     2.83.1         =gh terminal,update,uninstall,reveal,web exe:/opt/homebrew/Cellar/gh/2.83.1/bin/gh pkg:gh
+runtime   brew       Node.js                        25.9.0         =node terminal,update,uninstall,reveal,web exe:/opt/homebrew/Cellar/node/25.9.0/bin/node pkg:node
+runtime   brew       Python                         3.14.2         =python terminal,update,uninstall,reveal,web exe:/opt/homebrew/Cellar/python@3.14/3.14.2/bin/python3.14 pkg:python@3.14
+runtime   clt        Git                                           =git reveal,web exe:/Library/Developer/CommandLineTools/usr/bin/git
+runtime   python.org Python                         3.13           =python terminal,reveal,web
+runtime   rustup     Rust stable                    1.92.0         reveal,web
+runtime   standalone Bun                                           =bun update,terminal,reveal,web exe:/Users/dev/.bun/bin/bun
+runtime   standalone uv                                            =uv update,terminal,reveal,web exe:/Users/dev/.local/bin/uv
+runtime   uv-python  Python                         3.12.12        =python terminal,reveal,uninstall,web pkg:cpython-3.12.12-linux-x86_64-gnu
+service   app        ComfyUI                        0.9.2          =comfyui launch,update,uninstall,reveal,web exe:/Applications/ComfyUI.app/Contents/MacOS/ComfyUI
+service   app        LM Studio                      0.4.6          =lm-studio launch,update,uninstall,reveal,config,web exe:/Applications/LM Studio.app/Contents/MacOS/LM Studio
+service   brew       Redis                          8.4.0          =redis start,update,uninstall,reveal,web exe:/opt/homebrew/Cellar/redis/8.4.0/bin/redis-server pkg:redis
+service   cask       Docker Desktop                 4.58.0         =docker launch,update,uninstall,reveal,web exe:/Applications/Docker.app/Contents/MacOS/com.docker.backend pkg:docker-desktop
+service   cask       Ollama                         0.14.2         =ollama start,update,uninstall,reveal,config,web exe:/Applications/Ollama.app/Contents/Resources/ollama pkg:ollama-app
+service   npm        OpenClaw                       2026.12.18     =openclaw start,terminal,update,uninstall,reveal,config,web pkg:openclaw
+service   npm        n8n                            2.48.3         =n8n start,update,uninstall,reveal,config,web pkg:n8n
+service   ximium     llama.cpp                      b13368         =llama-cpp terminal,update,uninstall,reveal,web exe:/Users/dev/.local/opt/llama-cpp/llama-server

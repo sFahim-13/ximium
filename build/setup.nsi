@@ -16,7 +16,7 @@ Name "Ximium"
 Caption "Ximium setup"
 OutFile "${OUT}"
 InstallDir "$LOCALAPPDATA\Programs\Ximium"
-BrandingText " "
+BrandingText "Ximium by XIM"
 ShowInstDetails nevershow
 ShowUninstDetails nevershow
 AutoCloseWindow true
@@ -26,7 +26,7 @@ VIAddVersionKey "ProductName" "Ximium"
 VIAddVersionKey "FileDescription" "Ximium setup"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
-VIAddVersionKey "CompanyName" "Ximium"
+VIAddVersionKey "CompanyName" "XIM"
 VIAddVersionKey "LegalCopyright" "Copyright 2026 the Ximium authors, GPL 3"
 
 !define UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\Ximium"
@@ -115,11 +115,12 @@ Section
   ${EndIf}
   File /oname=licences.txt "${LICENCES}"
   WriteUninstaller "$INSTDIR\uninstall.exe"
-  CreateShortcut "$SMPROGRAMS\Ximium.lnk" "$INSTDIR\Ximium.exe" "" "$INSTDIR\Ximium.exe" 0 SW_SHOWNORMAL "" "Local AI tools on this PC"
+  CreateShortcut "$SMPROGRAMS\Ximium.lnk" "$INSTDIR\Ximium.exe" "" "$INSTDIR\Ximium.exe" 0 SW_SHOWNORMAL "" "All your AI tools. One small window."
 
   WriteRegStr HKCU "${UNINSTALL}" "DisplayName" "Ximium"
   WriteRegStr HKCU "${UNINSTALL}" "DisplayVersion" "${VERSION}"
-  WriteRegStr HKCU "${UNINSTALL}" "Publisher" "Ximium"
+  WriteRegStr HKCU "${UNINSTALL}" "Publisher" "XIM"
+  WriteRegStr HKCU "${UNINSTALL}" "URLInfoAbout" "https://ximworks.com/ximium"
   WriteRegStr HKCU "${UNINSTALL}" "DisplayIcon" "$INSTDIR\Ximium.exe"
   WriteRegStr HKCU "${UNINSTALL}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UNINSTALL}" "UninstallString" '"$INSTDIR\uninstall.exe"'

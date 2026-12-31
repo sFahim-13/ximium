@@ -18,13 +18,19 @@ import (
 var data embed.FS
 
 type disk struct {
-	root string
-	err  error
-	reg  map[string]map[string]any
-	n    int
+	root  string
+	err   error
+	reg   map[string]map[string]any
+	n     int
+	moved *strings.Replacer // where Linux and Mac keep what lies elsewhere on Windows
 }
 
-func (d *disk) path(p string) string { return filepath.Join(d.root, filepath.FromSlash(p)) }
+func (d *disk) path(p string) string {
+	if d.moved != nil {
+		p = d.moved.Replace(p)
+	}
+	return filepath.Join(d.root, filepath.FromSlash(p))
+}
 
 func (d *disk) file(p string, b []byte) {
 	if d.err != nil {

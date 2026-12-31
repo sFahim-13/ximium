@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -187,7 +188,18 @@ func (a *App) checkUpdates(ctx context.Context, silent bool) {
 			}
 		}()
 	}
-	if exe := a.winget(); exe != "" {
+	if a.Sys.Unix() {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			up := a.systemUpdates(ctx, items)
+			mu.Lock()
+			for id, u := range up {
+				found[id] = u
+			}
+			mu.Unlock()
+		}()
+	} else if exe := a.winget(); exe != "" {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -226,6 +238,10 @@ func checkable(it *scan.Item) bool {
 		return !it.Dep && it.X["pinned"] == "" && rePyName.MatchString(it.X["pkg"])
 	case "ollama":
 		return it.X["cloud"] == "" && it.X["digest"] != ""
+	case "ximium", "app":
+		return it.Version != "" && slices.Contains(it.Can, "update")
+	case "standalone":
+		return it.Version != "" && it.X["script"] != ""
 	}
 	return false
 }
@@ -242,6 +258,8 @@ func (a *App) newer(ctx context.Context, it *scan.Item) (Update, bool, error) {
 		return Update{Latest: "newer build"}, d != "" && d != it.X["digest"], nil
 	case "uv", "pipx", "pip":
 		latest, _, err = pypiInfo(ctx, it.X["pkg"])
+	case "ximium", "app", "standalone":
+		latest, err = a.ownNewest(ctx, it)
 	default:
 		latest, err = npmLatest(ctx, it.X["pkg"])
 	}
@@ -309,7 +327,7 @@ func (a *App) recheck(id string) {
 	}
 	still := false
 	switch {
-	case !ok:
+	case !ok || distroSource[it.Source]: // the system has just brought the newest it has
 	case checkable(&it):
 		if n, yes, err := a.newer(a.ctx, &it); err == nil && yes {
 			u, still = n, true

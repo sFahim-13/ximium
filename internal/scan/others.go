@@ -17,8 +17,10 @@ import (
 // scanOther covers the package managers with small, simple records.
 func scanOther(_ context.Context, s *sys.System) ([]Item, error) {
 	var out []Item
-	out = append(out, scoop(s)...)
-	out = append(out, choco(s)...)
+	if !s.Unix() {
+		out = append(out, scoop(s)...)
+		out = append(out, choco(s)...)
+	}
 	out = append(out, cargo(s)...)
 	out = append(out, gobin(s)...)
 	out = append(out, dotnetTools(s)...)
@@ -117,9 +119,17 @@ func gobin(s *sys.System) []Item {
 		if gp == "" {
 			gp = filepath.Join(s.Home, "go")
 		}
-		dir = filepath.Join(strings.Split(gp, ";")[0], "bin")
+		sep := ";"
+		if s.Unix() {
+			sep = ":"
+		}
+		dir = filepath.Join(strings.Split(gp, sep)[0], "bin")
 	}
-	return gather(glob(dir, "*.exe"), func(p string) []Item {
+	pattern := "*.exe"
+	if s.Unix() {
+		pattern = "*"
+	}
+	return gather(glob(dir, pattern), func(p string) []Item {
 		bi, err := buildinfo.ReadFile(p)
 		if err != nil || bi.Main.Path == "" {
 			return nil

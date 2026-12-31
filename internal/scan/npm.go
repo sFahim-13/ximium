@@ -68,11 +68,14 @@ func (p *packageJSON) bins() map[string]string {
 // NpmPrefix returns the folder npm installs global packages under, going by
 // the same places in the same order as npm itself.
 func NpmPrefix(s *sys.System) string {
-	if p := s.Env("NPM_CONFIG_PREFIX"); p != "" {
+	if p := first(s.Env("NPM_CONFIG_PREFIX"), s.Env("npm_config_prefix")); p != "" {
 		return filepath.Clean(p)
 	}
 	if p := npmrcPrefix(s, filepath.Join(s.Home, ".npmrc")); p != "" {
 		return p
+	}
+	if s.Unix() {
+		return unixNpmPrefix(s)
 	}
 	usual := filepath.Join(s.Roaming, "npm")
 	if node := s.Which("node"); node != "" {
@@ -87,6 +90,33 @@ func NpmPrefix(s *sys.System) string {
 		}
 	}
 	return usual
+}
+
+// unixNpmPrefix is the folder above bin/node, unless whoever packed npm says
+// otherwise.
+func unixNpmPrefix(s *sys.System) string {
+	node := s.Which("node")
+	if node == "" {
+		return s.At("/usr/local")
+	}
+	at, real := filepath.Dir(filepath.Dir(node)), filepath.Dir(filepath.Dir(sys.Real(node)))
+	for _, d := range []string{at, real} {
+		if p := npmrcPrefix(s, filepath.Join(d, "lib", "node_modules", "npm", "npmrc")); p != "" {
+			return p // Homebrew
+		}
+	}
+	if real == s.At("/usr") && sys.IsDir(s.At("/usr/share/nodejs/npm")) {
+		return s.At("/usr/local") // the npm of Debian leaves /usr alone
+	}
+	return real
+}
+
+// GlobalModules is where npm keeps global packages below its prefix.
+func GlobalModules(s *sys.System, prefix string) string {
+	if s.Unix() {
+		return filepath.Join(prefix, "lib", "node_modules")
+	}
+	return filepath.Join(prefix, "node_modules")
 }
 
 func npmrcPrefix(s *sys.System, file string) string {
@@ -113,6 +143,10 @@ func npmRoots(s *sys.System) []npmRoot {
 		for _, d := range dirs {
 			roots = append(roots, npmRoot{d, manager, listed})
 		}
+	}
+	if s.Unix() {
+		unixNpmRoots(s, add)
+		return sortRoots(roots)
 	}
 	add("npm", false, filepath.Join(NpmPrefix(s), "node_modules"), filepath.Join(s.Roaming, "npm", "node_modules"))
 	if n := s.Which("node"); n != "" {
@@ -142,7 +176,53 @@ func npmRoots(s *sys.System) []npmRoot {
 	}
 	add("bun", true, filepath.Join(bh, "install", "global", "node_modules"))
 	add("yarn", true, filepath.Join(s.Local, "Yarn", "Data", "global", "node_modules"))
+	return sortRoots(roots)
+}
 
+// unixNpmRoots adds the folders with global packages on Linux and Mac.
+func unixNpmRoots(s *sys.System, add func(manager string, listed bool, dirs ...string)) {
+	const lib = "lib/node_modules"
+	add("npm", false, GlobalModules(s, NpmPrefix(s)))
+	for _, d := range nodeDirs(s) {
+		add(d.packages, false, glob(d.pattern, lib)...)
+	}
+	for _, d := range []string{s.At("/usr/local"), s.At("/usr"), s.At("/opt/homebrew"), s.At("/home/linuxbrew/.linuxbrew"), filepath.Join(s.Home, ".npm-global"), filepath.Join(s.Home, ".local")} {
+		add("npm", false, filepath.Join(d, lib))
+	}
+	volta := first(s.Env("VOLTA_HOME"), filepath.Join(s.Home, ".volta"))
+	add("volta", false, glob(volta, "tools/image/packages/*", lib)...)
+	add("volta", false, glob(volta, "tools/image/packages/@*/*", lib)...)
+	pnpm := filepath.Join(s.Local, "pnpm")
+	if s.On("darwin") {
+		pnpm = filepath.Join(s.Home, "Library", "pnpm")
+	}
+	add("pnpm", false, glob(first(s.Env("PNPM_HOME"), pnpm), "global/*/node_modules")...)
+	add("bun", true, filepath.Join(first(s.Env("BUN_INSTALL"), filepath.Join(s.Home, ".bun")), "install/global/node_modules"))
+	add("yarn", true, filepath.Join(s.Home, ".config/yarn/global/node_modules"))
+}
+
+// nodeDir is where a version manager keeps copies of Node.js.
+type nodeDir struct {
+	source   string
+	pattern  string // of the folders that hold bin and lib
+	packages string // who to ask for updates of what is installed there
+}
+
+func nodeDirs(s *sys.System) []nodeDir {
+	fnm := filepath.Join(s.Local, "fnm")
+	if s.On("darwin") && sys.IsDir(filepath.Join(s.Roaming, "fnm")) {
+		fnm = filepath.Join(s.Roaming, "fnm")
+	}
+	return []nodeDir{
+		{"nvm", filepath.Join(first(s.Env("NVM_DIR"), filepath.Join(s.Home, ".nvm")), "versions/node/*"), "npm"},
+		{"fnm", filepath.Join(first(s.Env("FNM_DIR"), fnm), "node-versions/*/installation"), "npm"},
+		{"volta", filepath.Join(first(s.Env("VOLTA_HOME"), filepath.Join(s.Home, ".volta")), "tools/image/node/*"), "volta"},
+		{"mise", filepath.Join(first(s.Env("MISE_DATA_DIR"), filepath.Join(s.Local, "mise")), "installs/node/*"), "npm"},
+		{"asdf", filepath.Join(first(s.Env("ASDF_DATA_DIR"), filepath.Join(s.Home, ".asdf")), "installs/nodejs/*"), "npm"},
+	}
+}
+
+func sortRoots(roots []npmRoot) []npmRoot {
 	byDir := map[string]npmRoot{}
 	var dirs []string
 	for _, r := range roots {
@@ -211,6 +291,12 @@ func scanNpm(_ context.Context, s *sys.System) ([]Item, error) {
 		}
 		it.x("pkg", j.name)
 		it.x("prefix", filepath.Dir(j.root.dir))
+		if s.Unix() && j.root.manager == "npm" { // below lib
+			it.x("prefix", filepath.Dir(filepath.Dir(j.root.dir)))
+			if !sys.Writable(j.root.dir) {
+				it.x("root", "1")
+			}
+		}
 		if to, err := os.Readlink(dir); err == nil && j.root.manager == "npm" {
 			it.x("pinned", "link") // "npm link": an update would replace the link
 			it.fact("Linked to", to)
@@ -236,5 +322,8 @@ func watchNpm(s *sys.System) []string {
 		out = append(out, r.dir)
 	}
 	// The folder may not exist until the first global install.
+	if s.Unix() {
+		return append(out, filepath.Join(NpmPrefix(s), "lib"))
+	}
 	return append(out, NpmPrefix(s))
 }

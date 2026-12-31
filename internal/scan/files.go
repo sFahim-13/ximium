@@ -25,6 +25,7 @@ type DriveScan struct {
 	Ms    int64      `json:"ms"`
 	At    int64      `json:"at"`
 	Table bool       `json:"table"` // read from the file table, not by walking
+	Asked bool       `json:"asked"` // by the person, see WalkDrives
 	Rules int        `json:"rules"`
 }
 
@@ -51,8 +52,9 @@ func LoadDrives(s *sys.System) (d DriveScan) {
 // SaveDrives stores a drive scan for the "files" source to list. What an
 // earlier one found on a drive that is unplugged now is kept until it is back.
 func SaveDrives(s *sys.System, d DriveScan) error {
-	d.Rules = driveRules
-	for _, h := range LoadDrives(s).Hits {
+	old := LoadDrives(s)
+	d.Rules, d.Asked = driveRules, d.Asked || old.Asked
+	for _, h := range old.Hits {
 		if !slices.ContainsFunc(s.DriveList(), func(v sys.Drive) bool { return sys.Under(h.Path, v.Root) }) {
 			d.Hits = append(d.Hits, h)
 		}
@@ -64,35 +66,81 @@ func SaveDrives(s *sys.System, d DriveScan) error {
 	return WriteFile(driveFile(s), b)
 }
 
-// WalkDrives looks through every fixed drive without admin rights.
-func WalkDrives(ctx context.Context, s *sys.System, idle bool) DriveScan {
-	var roots []string
+// WalkDrives looks through every fixed drive without admin rights. A Mac asks
+// the person before a program may look into some folders, so those are left out
+// until the person has started a search themselves.
+func WalkDrives(ctx context.Context, s *sys.System, idle, asked bool) DriveScan {
+	asked = asked || LoadDrives(s).Asked
+	var roots, not []string
 	for _, d := range s.DriveList() {
 		if d.Fixed {
-			roots = append(roots, d.Root)
+			in, out := begin(s, d.Root, asked)
+			roots, not = append(roots, in...), append(not, out...)
 		}
 	}
-	return walkRoots(ctx, s, roots, idle)
+	d := walkRoots(ctx, s, roots, not, idle)
+	d.Asked = asked
+	return d
 }
 
 // WalkRoot looks through one drive.
 func WalkRoot(ctx context.Context, s *sys.System, root string) DriveScan {
-	return walkRoots(ctx, s, []string{root}, false)
+	return walkRoots(ctx, s, []string{root}, nil, false)
 }
 
-func walkRoots(ctx context.Context, s *sys.System, roots []string, idle bool) DriveScan {
+func walkRoots(ctx context.Context, s *sys.System, roots, not []string, idle bool) DriveScan {
 	start := time.Now()
 	var st walk.Stats
-	hits := walk.Walk(ctx, roots, knownStores(s), idle, &st)
+	hits := walk.Walk(ctx, roots, append(not, knownStores(s)...), idle, &st)
 	return DriveScan{Hits: hits, Files: st.Files.Load(), Dirs: st.Dirs.Load(), Ms: time.Since(start).Milliseconds(), At: time.Now().Unix()}
+}
+
+// What lies at the top of a Linux drive and belongs to the system.
+var systemDirs = []string{"bin", "boot", "dev", "efi", "etc", "lib", "lib32", "lib64", "libx32", "lost+found", "proc", "run", "sbin", "snap", "sys", "sysroot", "ostree", "tmp", "usr", "var", "nix", "gnu"}
+
+// begin says where to start on a drive, and what to leave out on the way.
+func begin(s *sys.System, root string, asked bool) (in, not []string) {
+	top := root == s.At("/")
+	switch {
+	case s.On("linux") && top:
+		ents, _ := os.ReadDir(root)
+		for _, e := range ents {
+			if e.IsDir() && !slices.Contains(systemDirs, e.Name()) {
+				in = append(in, filepath.Join(root, e.Name()))
+			}
+		}
+		if !slices.ContainsFunc(in, func(d string) bool { return sys.Under(s.Home, d) }) { // /var/home/...
+			in = append(in, s.Home)
+		}
+		not = s.Apart()
+	case s.On("darwin") && top:
+		lib := filepath.Join(s.Home, "Library")
+		in = []string{s.Home, filepath.Join(lib, "Application Support"), s.At("/Users/Shared"), s.At("/opt")}
+		not = append(s.Apart(), lib)
+		if !asked {
+			for _, d := range []string{"Desktop", "Documents", "Downloads"} {
+				not = append(not, filepath.Join(s.Home, d))
+			}
+		}
+	case s.On("darwin") && !asked:
+	default:
+		in = []string{root}
+	}
+	return in, not
 }
 
 // knownStores are folders whose contents have a source of their own, under
 // their own name and under the one a link leads to.
 func knownStores(s *sys.System) []string {
 	hub := HFCache(s)
-	out := append(LMStudioModels(s), OllamaModels(s), hub, uvToolDir(s), filepath.Join(s.DataDir))
+	out := append(LMStudioModels(s), OllamaModels(s), hub, UVTools(s), filepath.Join(s.DataDir))
 	out = append(out, pipxDirs(s)...)
+	if s.Unix() {
+		out = append(out, s.Opt())
+		if b := BrewPrefix(s); b != "" {
+			out = append(out, b)
+		}
+	}
 	ents, _ := os.ReadDir(hub)
 	for _, e := range ents { // big ones are moved one by one
 		if e.Type()&(os.ModeSymlink|os.ModeIrregular) != 0 {
@@ -151,7 +199,7 @@ next:
 			}
 			own = append(own, dir)
 		case base == "comfyui_version.py":
-			out = append(out, comfyItem(dir, h.When))
+			out = append(out, comfyItem(s, dir, h.When))
 		default:
 			for _, e := range envs {
 				if sys.Under(h.Path, e) {
@@ -200,13 +248,13 @@ func venvItems(s *sys.System, dirs []string) []Item {
 }
 
 func venvItem(s *sys.System, dir string, note *venvNote) (Item, bool) {
-	py := filepath.Join(dir, "Scripts", "python.exe")
+	py := filepath.Join(s.PyBin(dir), s.Exe("python"))
 	if !sys.Exists(py) {
 		return Item{}, false
 	}
 	it := Item{ID: "venv:" + short(dir), Kind: catalog.Runtime, Name: venvTitle(s, dir), Version: venvVersion(dir), Source: "venv", Path: dir,
 		When: modTime(filepath.Join(dir, "pyvenv.cfg")), Brand: "python", Tags: "venv virtual environment python"}
-	site := filepath.Join(dir, "Lib", "site-packages")
+	site := s.PySite(dir)
 	if at := modMilli(site); at == 0 || at != note.At {
 		*note = venvNote{At: at}
 		for _, d := range subdirs(site) {
@@ -251,18 +299,20 @@ func venvTitle(s *sys.System, dir string) string {
 // reID is a name that only a program could like.
 var reID = regexp.MustCompile(`^[0-9a-f]{12,64}$|^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
 
-func comfyItem(dir string, when int64) Item {
+func comfyItem(s *sys.System, dir string, when int64) Item {
 	it := Item{ID: "comfy:" + short(dir), Name: "ComfyUI", Source: "folder", Path: dir, When: when}
 	it.use(catalog.Get("comfyui"))
 	if b := readSmall(filepath.Join(dir, "comfyui_version.py"), 64<<10); b != nil {
 		it.Version = reDigits.FindString(string(b))
 	}
 	it.x("main", filepath.Join(dir, "main.py"))
-	for _, p := range []string{
-		filepath.Join(filepath.Dir(dir), "python_embeded", "python.exe"),
-		filepath.Join(dir, ".venv", "Scripts", "python.exe"), filepath.Join(dir, "venv", "Scripts", "python.exe"),
-		filepath.Join(filepath.Dir(dir), ".venv", "Scripts", "python.exe"), filepath.Join(filepath.Dir(dir), "venv", "Scripts", "python.exe"),
-	} {
+	tries := []string{filepath.Join(filepath.Dir(dir), "python_embeded", "python.exe")}
+	for _, d := range []string{dir, filepath.Dir(dir)} {
+		for _, n := range []string{".venv", "venv"} {
+			tries = append(tries, filepath.Join(s.PyBin(filepath.Join(d, n)), s.Exe("python")))
+		}
+	}
+	for _, p := range tries {
 		if sys.Exists(p) {
 			it.x("python", p)
 			break

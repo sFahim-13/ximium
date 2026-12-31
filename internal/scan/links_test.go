@@ -19,11 +19,11 @@ func TestMovedModels(t *testing.T) {
 	s := machine(t)
 	list := func() []string {
 		t.Helper()
-		if err := SaveDrives(s, WalkDrives(context.Background(), s, false)); err != nil {
+		if err := SaveDrives(s, WalkDrives(context.Background(), s, false, false)); err != nil {
 			t.Fatal(err)
 		}
 		var out []string
-		for _, src := range All() {
+		for _, src := range All(s) {
 			if !slices.Contains([]string{"ollama", "lmstudio", "hf", "files"}, src.ID) {
 				continue
 			}

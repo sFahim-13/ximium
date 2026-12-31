@@ -91,7 +91,7 @@ type Engine struct {
 
 // New makes an engine with every source.
 func New(s *sys.System) *Engine {
-	return &Engine{Sys: s, Sources: All(), results: map[string]*Result{}, running: map[string]bool{}, waiting: map[string][]chan struct{}{}}
+	return &Engine{Sys: s, Sources: All(s), results: map[string]*Result{}, running: map[string]bool{}, waiting: map[string][]chan struct{}{}}
 }
 
 // Scan runs the named sources at the same time and returns when all are done.

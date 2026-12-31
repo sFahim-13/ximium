@@ -96,10 +96,11 @@ type App struct {
 	driveIdle bool
 	driveRun  int
 
-	icons sync.Map
-	gpus  []GPU
-	saveT *time.Timer
-	saveM sync.Mutex
+	icons  sync.Map
+	agreed sync.Map // item -> what else its removal would take along, as shown to the person
+	gpus   []GPU
+	saveT  *time.Timer
+	saveM  sync.Mutex
 }
 
 // New prepares the app without starting any work.
@@ -127,6 +128,7 @@ func New(s *sys.System) *App {
 		a.saveSoon()
 		nudge(a.sizeKick)
 	}
+	a.Tasks.Words = a.words
 	a.Tasks.Emit = func(t tasks.Task) {
 		a.Emit("task", t)
 		nudge(a.taskPoke)
@@ -149,8 +151,19 @@ func (a *App) Start(ctx context.Context) {
 	a.ctx = ctx
 	go a.pollLoop(ctx)
 	go func() {
+		later := make(chan bool, 1)
+		go func() { // asking the shell takes a while, so the first list does not wait for it
+			before := a.Sys.Env("PATH")
+			if a.Sys.Unix() {
+				a.Sys.RefreshEnv()
+			}
+			later <- a.Sys.Env("PATH") != before
+		}()
 		a.Eng.Scan(ctx)
 		a.wake()
+		if <-later {
+			a.Eng.Scan(ctx)
+		}
 		a.Eng.Scan(ctx, "files")
 		go a.watchLoop(ctx)
 		go a.sizeLoop(ctx)
@@ -165,7 +178,7 @@ func (a *App) daily(ctx context.Context) {
 	for {
 		if d := scan.LoadDrives(a.Sys); a.settings().Drives {
 			if due, late := d.Due(); late || due && !sys.OnBattery() {
-				a.scanDrives(false, !late)
+				a.scanDrives(false, !late, false)
 			}
 		}
 		if age := time.Since(time.Unix(a.updatesAt(), 0)); a.settings().Updates && (age > 24*time.Hour || age < -time.Hour) {
@@ -210,6 +223,10 @@ func (a *App) settings() Settings {
 	return s
 }
 
+// hold reports whether the graphics card has to be kept out of things. On a Mac
+// there is no way to do that, so nothing pretends to.
+func (a *App) hold() bool { return a.settings().HoldGPU && !a.Sys.On("darwin") }
+
 // Theme returns system, light or dark.
 func (a *App) Theme() string { return a.settings().Theme }
 
@@ -244,7 +261,7 @@ func (a *App) change(f func(*Settings)) Settings {
 }
 
 func (a *App) notice(kind, title, text, item string) {
-	a.Emit("notice", Notice{kind, title, text, item})
+	a.Emit("notice", Notice{kind, a.words(title), a.words(text), item})
 }
 
 // rescan runs some sources again without making the caller wait.
@@ -260,7 +277,7 @@ func sourceOf(it *scan.Item) []string {
 	switch it.Source {
 	case "npm", "pnpm", "bun", "yarn", "volta":
 		return []string{"npm"}
-	case "pip", "conda", "python.org", "pyenv", "uv-python":
+	case "pip", "conda", "python.org", "pyenv", "uv-python", "system", "mise", "asdf":
 		return []string{"python"}
 	case "uv", "pipx":
 		if it.Kind == catalog.Runtime {
@@ -285,7 +302,15 @@ func sourceOf(it *scan.Item) []string {
 		return []string{"mcp"}
 	case "container", "image":
 		return []string{"docker"}
-	case "standalone":
+	case "apt", "rpm", "pacman", "app", "appstore":
+		return []string{"programs", "commands", "runtimes", "python"}
+	case "flatpak", "snap":
+		return []string{it.Source}
+	case "appimage":
+		return []string{"appimages"}
+	case "brew", "cask":
+		return []string{"brew", "programs", "commands", "runtimes", "python"}
+	case "standalone", "ximium", "clt":
 		return []string{"commands", "runtimes"}
 	case "wsl":
 		return []string{"wsl"}
@@ -293,14 +318,18 @@ func sourceOf(it *scan.Item) []string {
 	return []string{"other"}
 }
 
-// GPU is a graphics card, as described in the registry. Ximium never talks to
-// the card itself.
+// GPU is a graphics card, as described in the registry or by its driver.
+// Ximium never talks to the card itself.
 type GPU struct {
-	Name string `json:"name"`
-	VRAM uint64 `json:"vram"`
+	Name   string `json:"name"`
+	VRAM   uint64 `json:"vram"`
+	Shared bool   `json:"shared,omitempty"` // it uses the memory of the computer
 }
 
 func findGPUs(s *sys.System) []GPU {
+	if s.Unix() {
+		return unixGPUs(s)
+	}
 	const class = `SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}`
 	out := []GPU{}
 	for _, k := range s.Reg.Keys("HKLM", class, sys.View64) {
@@ -339,8 +368,8 @@ func (a *App) find(id string) (scan.Item, error) {
 
 // scanDrives looks through every drive. With admin it reads the file tables,
 // which is much faster but makes Windows ask for permission. An idle search is
-// one nobody is waiting for.
-func (a *App) scanDrives(admin, idle bool) {
+// one nobody is waiting for, and asked says that the person started it.
+func (a *App) scanDrives(admin, idle, asked bool) {
 	a.driveMu.Lock()
 	if a.driveStop != nil {
 		if idle || !a.driveIdle {
@@ -361,7 +390,7 @@ func (a *App) scanDrives(admin, idle bool) {
 		if admin {
 			d, err = a.readTables(ctx)
 		} else {
-			d = scan.WalkDrives(ctx, a.Sys, idle)
+			d = scan.WalkDrives(ctx, a.Sys, idle, asked)
 		}
 		stopped := ctx.Err() != nil
 		cancel()

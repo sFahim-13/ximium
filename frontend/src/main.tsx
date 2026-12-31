@@ -12,6 +12,7 @@ import {
 } from './store'
 import { Button } from './bits'
 import { ago } from './format'
+import { command, registries } from './system'
 import './style.css'
 import './theme'
 
@@ -22,8 +23,8 @@ function Empty() {
   if (v === 'activity') return q ? say('Nothing matches', `No task is called “${q}”.`) : say('Nothing has run yet', 'Installs, updates and downloads show up here with everything they print.', 'Install something', () => go('install'))
   if (v === 'updates') {
     if (q) return say('Nothing matches', `No update is called “${q}”.`)
-    if (updates.value.busy) return say('Looking for updates', 'Asking npm, PyPI, winget and Ollama what is new.')
-    return updates.value.at ? say('Everything is up to date', `Checked ${ago(updates.value.at)}.`, 'Check again', checkUpdates) : say('Not checked yet', 'Ximium asks npm, PyPI, winget and Ollama what is new.', 'Check now', checkUpdates)
+    if (updates.value.busy) return say('Looking for updates', `Asking ${registries()} what is new.`)
+    return updates.value.at ? say('Everything is up to date', `Checked ${ago(updates.value.at)}.`, 'Check again', checkUpdates) : say('Not checked yet', `Ximium asks ${registries()} what is new.`, 'Check now', checkUpdates)
   }
   if (v === 'running') return q ? say('Nothing matches', `Nothing called “${q}” is running.`) : say('Nothing is running', 'Tools and servers show up here as soon as they start, whoever starts them.', 'Show services', () => go('service'))
   if (v === 'install') return say('Nothing found', 'Try another name.')
@@ -70,7 +71,7 @@ const typing = (e: KeyboardEvent) => e.key.length === 1 && !e.ctrlKey && !e.altK
 
 addEventListener('keydown', (e) => {
   if (!ready.value) return
-  if (e.key === 'F5' || (e.ctrlKey && e.key.toLowerCase() === 'r')) {
+  if (e.key === 'F5' || (command(e) && e.key.toLowerCase() === 'r')) {
     e.preventDefault()
     if (!e.repeat) rescan()
     return
@@ -80,7 +81,7 @@ addEventListener('keydown', (e) => {
   const at = document.activeElement as HTMLElement | null
   const inBox = at === box
   const onButton = at instanceof HTMLButtonElement
-  if (e.ctrlKey && !e.altKey) {
+  if (command(e)) {
     const k = e.key.toLowerCase()
     const n = Number.parseInt(e.key, 10)
     if (k === 'f' || k === 'k' || k === 'l') box?.focus(), box?.select()

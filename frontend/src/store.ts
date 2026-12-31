@@ -5,6 +5,7 @@ import { call, listen } from './api'
 import { collate, compareVersions, plural, size } from './format'
 import { apart, driveOf } from './paths'
 import { type Entry, entry, inName, score, scoreModel, scoreTool, split } from './search'
+import { here, onWindows, pc } from './system'
 import type {
   Boot, Drives, Gpu, Hit, Item, Kind, Live, Model, Notice, Other, Patch, Result, Settings, State, Task, Tool, Update, Updates, Via,
 } from './types'
@@ -31,7 +32,7 @@ export const ready = signal(false)
 export const broken = signal('')
 export const facts = {
   version: '', tools: [] as Tool[], groups: [] as [string, string][], models: [] as Model[], gpus: [] as Gpu[],
-  ram: 0, winget: true, home: '', names: {} as Record<string, string>,
+  ram: 0, winget: true, home: '', names: {} as Record<string, string>, shops: [] as Via[],
 }
 export const sources = signal<Record<string, Result>>({})
 export const live = signal<Live>({ items: {}, others: [] })
@@ -142,9 +143,12 @@ export const updateOf = (id: string): Update | undefined => {
   return u && settings.value.skipUpdates?.[id] !== u.latest ? u : undefined
 }
 
+/** The version that is new, or nothing when only its build is: "8.3.6-0ubuntu0.24.04.7" after 8.3.6. */
+export const newName = (i: Item | undefined, u: Update) => (/^\d/.test(u.latest) && !(i?.version && u.latest.startsWith(i.version + '-')) ? u.latest : '')
+
 export const active = (t: Task) => t.state === 'queued' || t.state === 'running'
 export const busyTasks = computed(() => tasks.value.filter(active))
-export const taskFor = (id: string) => busyTasks.value.find((t) => t.item === id)
+export const taskFor = (id: string) => busyTasks.value.find((t) => t.item === id || t.items?.includes(id))
 export const taskForTool = (id: string) => busyTasks.value.find((t) => t.tool === id && t.kind === 'install')
 
 const names: Record<string, string> = {
@@ -153,11 +157,13 @@ const names: Record<string, string> = {
   extension: 'Extension', mcp: 'MCP server', standalone: 'Standalone', cargo: 'Cargo', go: 'Go', scoop: 'Scoop', choco: 'Chocolatey',
   dotnet: '.NET tool', wsl: 'WSL', 'python.org': 'python.org', 'uv-python': 'uv', pyenv: 'pyenv', nvm: 'nvm', fnm: 'fnm', rustup: 'rustup',
   container: 'Container', image: 'Docker image', copies: 'Copies',
+  apt: 'apt', rpm: 'RPM', pacman: 'pacman', flatpak: 'Flatpak', snap: 'Snap', appimage: 'AppImage', app: 'App', appstore: 'App Store', cask: 'Homebrew app', brew: 'Homebrew',
+  ximium: 'Ximium', clt: 'Apple', system: 'System', mise: 'mise', asdf: 'asdf',
 }
 export const sourceName = (s: string) => names[s] ?? s
 
 /** The program a model belongs to, or its drive when it is only a file. */
-export const placeOf = (i: Item) => (i.source === 'file' && driveOf(i.path) ? 'Drive ' + driveOf(i.path) : sourceName(i.source))
+export const placeOf = (i: Item) => (i.source === 'file' ? driveOf(i.path) : '') || sourceName(i.source)
 
 export const factOf = (i: Item, k: string) => i.facts?.find((f) => f[0] === k)?.[1] ?? ''
 
@@ -352,7 +358,7 @@ const listRows = computed<Row[]>(() => {
   if (only === 'copies' && rows.length) rows.unshift({ t: 'text', id: 'text:copies', label: `Extra copies take ${size(spare.value)}. Delete only those no program needs.` })
   if (!words.value.length || only) return rows
   if (!rows.length && v !== 'all' && matches.value.length)
-    rows.push({ t: 'more', id: 'more:all', label: `${plural(matches.value.length, 'match', 'matches')} elsewhere on this PC`, go: () => go('all') })
+    rows.push({ t: 'more', id: 'more:all', label: `${plural(matches.value.length, 'match', 'matches')} elsewhere on this ${pc()}`, go: () => go('all') })
   return [...rows, ...offers.value]
 })
 
@@ -368,8 +374,8 @@ const offers = computed<Row[]>(() => {
     rows.push({ t: 'tool', id: 'tool:' + t.id, tool: t })
   if (v === 'all' || v === 'model')
     for (const m of byScore(facts.models, (m) => scoreModel(m, w)).slice(0, v === 'model' ? 8 : 3)) rows.push({ t: 'llm', id: 'llm:' + m.name, model: m })
-  if (rows.length) rows.unshift({ t: 'head', id: 'head:offers', label: 'Not on this PC yet' })
-  rows.push({ t: 'more', id: 'more:online', label: `Look for “${query.value.trim()}” on winget, npm, PyPI and Hugging Face`, go: () => go('install') })
+  if (rows.length) rows.unshift({ t: 'head', id: 'head:offers', label: `Not on this ${pc()} yet` })
+  rows.push({ t: 'more', id: 'more:online', label: `Look for “${query.value.trim()}” on ${shopList()}`, go: () => go('install') })
   return rows
 })
 
@@ -396,7 +402,11 @@ const taskRows = computed<Row[]>(() => {
 export const uses: [Model['use'], string][] = [
   ['chat', 'Chat and agents'], ['code', 'Coding'], ['small', 'Small and quick'], ['vision', 'Reading images and documents'], ['embed', 'Searching your own files'],
 ]
-export const shops: [Via, string][] = [['winget', 'winget'], ['npm', 'npm'], ['uv', 'PyPI'], ['ollama', 'Hugging Face']]
+const shopNames: Record<Via, string> = { winget: 'winget', brew: 'Homebrew', flatpak: 'Flathub', system: 'System packages', npm: 'npm', uv: 'PyPI', ollama: 'Hugging Face' }
+export const shopName = (via: Via) => (via === 'system' && here.distro) || shopNames[via]
+/** Where to search online, as far as this computer can install from there. */
+export const shops = (): Via[] => [...(onWindows() ? (['winget'] as const) : facts.shops), 'npm', 'uv', 'ollama']
+export const shopList = () => shops().map(shopName).join(', ').replace(/, ([^,]*)$/, ' and $1')
 
 interface Finding {
   busy: boolean
@@ -429,7 +439,8 @@ const shopRows = computed<Row[]>(() => {
   }
   part('tools', 'Tools', shopTools.value.map(toolRow), 8)
   part('models', 'Models', shopModels.value.map(llmRow), 5)
-  for (const [via, label] of shops) {
+  for (const via of shops()) {
+    const label = shopName(via)
     const f = findings.value[via]
     if (only && only !== via) continue
     if (!f) continue
@@ -459,10 +470,10 @@ effect(() => {
     const had = known.get(id)
     return had ? { busy: false, hits: had } : { busy: true, hits: [] }
   }
-  const now = Object.fromEntries(shops.map(([via]) => [via, ask(via)])) as Record<Via, Finding>
+  const now = Object.fromEntries(shops().map((via) => [via, ask(via)])) as Record<Via, Finding>
   findings.value = now
   wait = setTimeout(() => {
-    for (const [via] of shops) {
+    for (const via of shops()) {
       if (!now[via].busy) continue
       const still = () => view.peek() === 'install' && query.peek().trim().toLowerCase() === q
       const put = (f: Finding) => still() && (findings.value = { ...findings.peek(), [via]: f })
@@ -569,7 +580,7 @@ export function showTask(id: string) {
 export const sentence = (s: string) => {
   const t = s.trim()
   if (!t) return t
-  const first = /^[a-z][a-z]+ /.test(t) && !/^(npm|winget|uv|pip|pipx|n8n|goose|pnpm|conda) /.test(t) ? t[0].toUpperCase() + t.slice(1) : t
+  const first = /^[a-z][a-z]+ /.test(t) && !/^(npm|winget|uv|pip|pipx|n8n|goose|pnpm|conda|apt|dnf|rpm|pacman|snap|pkexec|macOS|llama\.cpp) /.test(t) ? t[0].toUpperCase() + t.slice(1) : t
   return /[.!?…)]$/.test(first) ? first : first + '.'
 }
 
@@ -607,9 +618,9 @@ export function putTask(t: Task) {
 }
 
 function finished(t: Task) {
-  const done: Record<Task['kind'], string> = { install: 'is installed', update: 'is up to date', uninstall: 'is gone', pull: 'is downloaded', delete: 'is deleted', backup: 'are saved' }
+  const done: Record<Task['kind'], string> = { install: 'is installed', update: t.items ? 'are up to date' : 'is up to date', uninstall: 'is gone', pull: 'is downloaded', delete: 'is deleted', backup: 'are saved' }
   if (t.state === 'done') tell({ kind: t.note ? 'info' : 'ok', title: `${t.title} ${done[t.kind]}`, text: t.note, item: t.item, task: t.id })
-  if (t.state === 'failed') tell({ kind: 'error', title: `${t.title} was not ${{ install: 'installed', update: 'updated', uninstall: 'removed', pull: 'downloaded', delete: 'deleted', backup: 'saved' }[t.kind]}`, text: t.err, task: t.id })
+  if (t.state === 'failed') tell({ kind: 'error', title: `${t.title} ${t.items ? 'were' : 'was'} not ${{ install: 'installed', update: 'updated', uninstall: 'removed', pull: 'downloaded', delete: 'deleted', backup: 'saved' }[t.kind]}`, text: t.err, task: t.id })
 }
 
 export async function rescan() {
@@ -662,8 +673,10 @@ export async function start() {
   listen((name, data) => (ready.value ? apply(name, data) : early.push([name, data])))
   try {
     const b = await call<Boot>('boot')
+    Object.assign(here, { os: b.os, distro: b.distro })
+    document.documentElement.dataset.os = b.os
     batch(() => {
-      Object.assign(facts, { version: b.version, tools: b.tools, groups: b.groups, models: b.models, gpus: b.gpus ?? [], ram: b.ram, winget: b.winget, home: b.home, names: b.names })
+      Object.assign(facts, { version: b.version, tools: b.tools, groups: b.groups, models: b.models, gpus: b.gpus ?? [], ram: b.ram, winget: b.winget, home: b.home, names: b.names, shops: b.shops })
       sources.value = Object.fromEntries(b.sources.map((s) => [s.id, s]))
       live.value = b.live
       tasks.value = b.tasks ?? []

@@ -1,9 +1,16 @@
-// Numbers, sizes and times, written the way Windows writes them.
+// Numbers, sizes and times, written the way file managers write them.
 
 import { signal } from '@preact/signals'
 
 const KB = 1024
-const lang = navigator.language || 'en'
+// Linux can also give "C", which is no language at all.
+const lang = (() => {
+  try {
+    return Intl.getCanonicalLocales(navigator.language)[0] ?? 'en'
+  } catch {
+    return 'en'
+  }
+})()
 
 export function size(n?: number): string {
   if (!n || n < 0) return ''
@@ -86,7 +93,7 @@ export function compareVersions(a = '', b = ''): number {
     const p = Number.parseInt(x[i] ?? '', 10)
     const q = Number.parseInt(y[i] ?? '', 10)
     if (Number.isNaN(p) !== Number.isNaN(q)) return Number.isNaN(p) ? -1 : 1
-    const d = Number.isNaN(p) ? (x[i] ?? '').localeCompare(y[i] ?? '') : p - q
+    const d = Number.isNaN(p) ? collate(x[i] ?? '', y[i] ?? '') : p - q
     if (d) return d
   }
   return 0

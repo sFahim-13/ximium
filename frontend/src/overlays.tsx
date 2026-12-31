@@ -4,9 +4,11 @@ import { useLayoutEffect, useRef } from 'preact/hooks'
 import { openUrl, pickFolder, scanDrives, toggleHold } from './actions'
 import { call } from './api'
 import { Button, Link, Switch } from './bits'
+import { Icon, site, Word, Xim } from './brand'
 import { ago } from './format'
 import { Glyph } from './icons'
 import { byId, drives, drop, facts, menu, question, reveal, save, settings, settingsOpen, showTask, toasts } from './store'
+import { onMac, onWindows, registries } from './system'
 import type { Settings } from './types'
 
 // ---------------------------------------------------------------- menu
@@ -100,7 +102,7 @@ const Line = ({ label, about, children }: { label: string; about?: ComponentChil
   </div>
 )
 
-const looks: [Settings['theme'], string][] = [['system', 'Windows'], ['light', 'Light'], ['dark', 'Dark']]
+const looks = (): [Settings['theme'], string][] => [['system', onWindows() ? 'Windows' : 'System'], ['light', 'Light'], ['dark', 'Dark']]
 
 export function SettingsBox() {
   if (!settingsOpen.value) return null
@@ -108,11 +110,11 @@ export function SettingsBox() {
   const d = drives.value
   const close = () => (settingsOpen.value = false)
   return (
-    <Dialog title="Settings" close={close} foot={<><span class="dim grow">Ximium {facts.version}</span><Button kind="main" onClick={close}>Done</Button></>}>
-      <Line label="GPU hold" about="Services and terminals started here run without the graphics card, and no model is loaded.">
+    <Dialog title="Settings" close={close} foot={<Button kind="main" onClick={close}>Done</Button>}>
+      {!onMac() && <Line label="GPU hold" about="Services and terminals started here run without the graphics card, and no model is loaded.">
         <Switch label="GPU hold" on={s.holdGpu} onChange={toggleHold} />
-      </Line>
-      <Line label="Look for updates by itself" about="Once a day, from npm, PyPI, winget and Ollama. Nothing is installed without you.">
+      </Line>}
+      <Line label="Look for updates by itself" about={`Once a day, from ${registries()}. Nothing is installed without you.`}>
         <Switch label="Look for updates by itself" on={s.updates} onChange={(on) => save({ updates: on })} />
       </Line>
       <Line label="Look for model files by itself" about={<>Once a day, on all drives.{d.at ? ` Last time ${ago(d.at)}.` : ''} {!d.busy && <Link onClick={() => scanDrives(false)}>Now</Link>}</>}>
@@ -123,7 +125,7 @@ export function SettingsBox() {
       </Line>
       <Line label="Colours">
         <div class="choice" role="radiogroup" aria-label="Colours">
-          {looks.map(([id, label]) => <button key={id} type="button" role="radio" aria-checked={s.theme === id} class={s.theme === id ? 'on' : ''} onClick={() => save({ theme: id })}>{label}</button>)}
+          {looks().map(([id, label]) => <button key={id} type="button" role="radio" aria-checked={s.theme === id} class={s.theme === id ? 'on' : ''} onClick={() => save({ theme: id })}>{label}</button>)}
         </div>
       </Line>
       <Line label="Terminals open in" about={<span class="cut">{s.folder || facts.home}</span>}>
@@ -132,7 +134,15 @@ export function SettingsBox() {
       <Line label="Logs of services" about="What each service printed, one file each.">
         <Button small onClick={() => call('logs.folder')}>Show</Button>
       </Line>
-      <p class="hint">Free software under the <Link onClick={() => openUrl('https://www.gnu.org/licenses/gpl-3.0.html')}>GPL 3</Link>. Icons by <Link onClick={() => openUrl('https://github.com/lobehub/lobe-icons')}>Lobe Icons</Link> and <Link onClick={() => openUrl('https://simpleicons.org')}>Simple Icons</Link>. Product names and marks belong to their owners.</p>
+      <div class="about">
+        <Icon size={44} />
+        <div>
+          <p><Word height={13} /> <span class="dim">{facts.version}</span></p>
+          <p>All your AI tools. One small window.</p>
+          <p class="dim">Made by <Xim height={9} /> · <Link onClick={() => openUrl(site)}>{site.slice(8)}</Link></p>
+        </div>
+      </div>
+      <p class="hint"><Link onClick={() => openUrl('https://github.com/sFahim-13/ximium')}>Free software</Link> under the <span class="keep"><Link onClick={() => openUrl('https://www.gnu.org/licenses/gpl-3.0.html')}>GPL 3</Link>.</span> Icons by <Link onClick={() => openUrl('https://github.com/lobehub/lobe-icons')}>Lobe Icons</Link> and <span class="keep"><Link onClick={() => openUrl('https://simpleicons.org')}>Simple Icons</Link>.</span> Product names and marks belong to their owners.</p>
     </Dialog>
   )
 }

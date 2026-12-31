@@ -51,8 +51,9 @@ const origin: Record<string, string> = {
   npm: 'npm', pnpm: 'pnpm', bun: 'bun', yarn: 'yarn', volta: 'nodedotjs', uv: 'uv', pipx: 'python', pip: 'python', conda: 'conda', ollama: 'ollama',
   lmstudio: 'lmstudio', huggingface: 'huggingface', venv: 'python', mcp: 'mcp', cargo: 'rust', rustup: 'rust', go: 'go', choco: 'choco', dotnet: 'dotnet',
   wsl: 'linux', 'python.org': 'python', 'uv-python': 'python', pyenv: 'python', nvm: 'nodedotjs', fnm: 'nodedotjs', container: 'docker', image: 'docker',
+  brew: 'homebrew', cask: 'homebrew', flatpak: 'flatpak', snap: 'snap', mise: 'nodedotjs', asdf: 'nodedotjs',
 }
-const drawn: Record<string, string> = { windows: 'window', store: 'window', file: 'layers', folder: 'folder', extension: 'puzzle', standalone: 'prompt', scoop: 'box' }
+const drawn: Record<string, string> = { windows: 'window', store: 'window', file: 'layers', folder: 'folder', extension: 'puzzle', standalone: 'prompt', scoop: 'box', app: 'window', appstore: 'window', appimage: 'window', ximium: 'prompt', clt: 'prompt' }
 
 export function SourceIcon({ source, size = 18 }: { source: string; size?: number }) {
   const u = origin[source] && brandUri(origin[source])

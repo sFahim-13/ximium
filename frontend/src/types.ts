@@ -1,4 +1,5 @@
 // The shapes that arrive from the Go side.
+import type { OS } from './system'
 
 export type Kind = 'service' | 'agent' | 'model' | 'runtime' | 'package' | 'program'
 
@@ -79,6 +80,7 @@ export interface Task {
   kind: 'install' | 'update' | 'uninstall' | 'pull' | 'delete' | 'backup'
   title: string
   item?: string
+  items?: string[] // when it is about several
   tool?: string
   state: 'queued' | 'running' | 'done' | 'failed' | 'cancelled'
   step?: string
@@ -131,7 +133,7 @@ export interface Settings {
 }
 
 export interface Method {
-  via: 'winget' | 'npm' | 'uv' | 'docker'
+  via: 'winget' | 'npm' | 'uv' | 'docker' | 'cask' | 'github' | 'node' | 'python' | 'vscode' | 'system' | 'brew' | 'clt' | 'script'
   pkg: string
   node?: string
   python?: string
@@ -174,6 +176,7 @@ export interface Model {
 export interface Gpu {
   name: string
   vram: number
+  shared?: boolean // it uses the memory of the computer
 }
 
 export interface Boot {
@@ -190,7 +193,10 @@ export interface Boot {
   groups: [string, string][]
   models: Model[]
   home: string
+  os: OS
+  distro: string
   winget: boolean
+  shops: Via[]
   names: Record<string, string>
   copies: string[][] | null
 }
@@ -201,7 +207,13 @@ export interface Plan {
   stop?: string
 }
 
-export type Via = 'winget' | 'npm' | 'uv' | 'ollama'
+export type Via = 'winget' | 'npm' | 'uv' | 'ollama' | 'brew' | 'flatpak' | 'system'
+
+/** What else goes when a system package is removed, or why it cannot be. */
+export interface Goes {
+  also: string[]
+  stop?: string
+}
 
 export interface Hit {
   via: Via

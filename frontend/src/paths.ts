@@ -1,8 +1,14 @@
 // Paths, shortened for people: which drive, which folder, and what tells the
 // folders of two copies apart.
 
-/** The drive a path is on, such as "X:". */
-export const driveOf = (p = '') => /^[a-z]:/i.exec(p)?.[0].toUpperCase() ?? ''
+/** The drive a path is on, such as "Drive X:", or the disk that is mounted there. */
+export function driveOf(p = ''): string {
+  const letter = /^[a-z]:/i.exec(p)?.[0].toUpperCase()
+  return letter ? 'Drive ' + letter : (/^\/(?:run\/media\/[^/]+|media\/[^/]+|mnt|Volumes)\/([^/]+)/.exec(p)?.[1] ?? '')
+}
+
+/** A path below the home folder, as people write it on Linux and Mac. */
+export const tilde = (p: string, home: string) => (home.startsWith('/') && (p + '/').startsWith(home + '/') ? '~' + p.slice(home.length) : p)
 
 /** The folder something lies in. */
 export const folderOf = (p: string) => p.replace(/[\\/][^\\/]*$/, '')

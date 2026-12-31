@@ -4,9 +4,13 @@ package shell
 
 import (
 	"debug/pe"
+	"errors"
 	"slices"
 	"strings"
 )
+
+// ErrSlow says that the system has not come up with an icon in time.
+var ErrSlow = errors.New("the system does not answer")
 
 // quote wraps an argument for cmd.exe.
 func quote(s string) string {

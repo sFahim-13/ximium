@@ -27,7 +27,7 @@ func TestUnpluggedDrive(t *testing.T) {
 	search := func(drives ...sys.Drive) (hits, listed int) {
 		t.Helper()
 		s.Drives = drives
-		if err := SaveDrives(s, WalkDrives(context.Background(), s, false)); err != nil {
+		if err := SaveDrives(s, WalkDrives(context.Background(), s, false, false)); err != nil {
 			t.Fatal(err)
 		}
 		for _, h := range LoadDrives(s).Hits {
@@ -83,7 +83,7 @@ func TestEnvironmentNotes(t *testing.T) {
 	put(filepath.Join(dir, "pyvenv.cfg"), "version = 3.12.10\n")
 	put(filepath.Join(dir, "Scripts", "python.exe"), "MZ")
 	put(filepath.Join(site, "torch-2.9.0.dist-info", "RECORD"), "torch/a.py,sha256=x,1000\ntorch/b.py,sha256=x,24\n")
-	if err := SaveDrives(s, WalkDrives(context.Background(), s, false)); err != nil {
+	if err := SaveDrives(s, WalkDrives(context.Background(), s, false, false)); err != nil {
 		t.Fatal(err)
 	}
 	look := func() (size int64, facts string) {

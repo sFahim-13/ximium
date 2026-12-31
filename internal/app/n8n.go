@@ -94,7 +94,7 @@ func (a *App) backupN8n(it *scan.Item) (tasks.Task, error) {
 		return tasks.Task{}, err
 	}
 	return a.Tasks.Add(tasks.Spec{Kind: "backup", Title: "n8n workflows", Item: it.ID, Tool: "n8n", Lane: "files", Run: func(ctx context.Context, r *tasks.Run) error {
-		docs := sysDocuments(a.Sys.Home)
+		docs := a.documents()
 		dir := filepath.Join(docs, "Ximium backups", "n8n "+time.Now().Format("2006-01-02 15.04"))
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return err

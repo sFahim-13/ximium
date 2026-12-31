@@ -25,6 +25,9 @@ func (a *App) watchTargets() []sys.Target {
 			}
 		}
 	}
+	if a.Sys.Unix() {
+		return out
+	}
 	const un = `SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall`
 	return append(out,
 		sys.Target{ID: "programs", Hive: "HKLM", Key: un}, sys.Target{ID: "programs", Hive: "HKLM", Key: un, View: sys.View32},

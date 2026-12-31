@@ -23,9 +23,12 @@ type Method struct {
 	Pkg     string   `json:"pkg"`
 	Node    string   `json:"node,omitempty"`    // Node.js versions it supports
 	Python  string   `json:"python,omitempty"`  // Python uv should use
-	Scripts []string `json:"scripts,omitempty"` // packages whose install step npm must allow
+	With    string   `json:"with,omitempty"`    // package uv installs along with it
+	Scripts []string `json:"scripts,omitempty"` // packages whose install step has to run; "x <25" only with such a Node.js
 	Disk    int      `json:"disk,omitempty"`    // MB on disk, measured; 0 = not known
 	Docker  *Docker  `json:"docker,omitempty"`
+
+	Files map[string]string `json:"-"` // what to take from a release, see unix.go
 }
 
 // Docker describes the container a docker install creates.
@@ -47,6 +50,14 @@ type Run struct {
 	CPU    []string          // extra arguments for GPU hold
 	NoUI   bool              // nothing useful to open in a browser
 	App    bool              // a window of its own; "open" launches it
+	Login  *Login            // the account it wants before it starts
+}
+
+// Login is the first account of a service that does not start without one.
+type Login struct {
+	User string
+	Env  string   // takes its password
+	Not  []string // with one of these the person has seen to it already
 }
 
 // Tool is one entry.
@@ -61,6 +72,7 @@ type Tool struct {
 	Words   string   `json:"words,omitempty"` // extra search terms
 	Install []Method `json:"install,omitempty"`
 	Note    string   `json:"note,omitempty"`
+	Only    string   `json:"-"` // the one system it exists for
 
 	Cmd    string   `json:"cmd,omitempty"`    // command to open in a terminal
 	Config []string `json:"config,omitempty"` // settings folder, relative to home
@@ -82,6 +94,18 @@ func (t *Tool) Bin() string {
 	}
 	bin, _, _ := strings.Cut(t.Cmd, " ")
 	return bin
+}
+
+// Commands are the names of the programs a tool brings.
+func (t *Tool) Commands() []string {
+	var out []string
+	if c, _, _ := strings.Cut(t.Cmd, " "); c != "" {
+		out = append(out, c)
+	}
+	if t.Run != nil && t.Run.Bin != "" {
+		out = append(out, t.Run.Bin)
+	}
+	return append(out, commands[t.ID]...)
 }
 
 // Groups in the order the Install page shows them.
@@ -106,7 +130,7 @@ var Tools = []*Tool{
 		Blurb: "Build automations and AI agent workflows in a visual editor.",
 		Home:  "https://n8n.io", Words: "workflow automation zapier",
 		Install: []Method{{Via: "npm", Pkg: "n8n", Node: ">=24", Disk: 2500, Scripts: []string{
-			"sqlite3", "isolated-vm", "msgpackr-extract", "@parcel/watcher", "protobufjs"}}},
+			"sqlite3", "isolated-vm", "msgpackr-extract", "@parcel/watcher", "protobufjs", "@confluentinc/kafka-javascript <25"}}},
 		Npm: []string{"n8n"}, Image: []string{"n8nio/n8n", "docker.n8n.io/n8nio/n8n"}, Config: []string{".n8n"},
 		Run: &Run{Bin: "n8n", Args: []string{"start"}, Port: 5678, Health: "/healthz", Env: map[string]string{
 			"N8N_LISTEN_ADDRESS": "127.0.0.1"}},
@@ -123,9 +147,10 @@ var Tools = []*Tool{
 		ID: "langflow", Name: "Langflow", Kind: Service, Group: "automation", Brand: "langflow",
 		Blurb: "Drag-and-drop builder for agents and retrieval flows.",
 		Home:  "https://www.langflow.org", Words: "rag visual builder",
-		Install: []Method{{Via: "uv", Pkg: "langflow", Python: "3.12"}},
-		Pip:     []string{"langflow"}, Image: []string{"langflowai/langflow"},
-		Run: &Run{Bin: "langflow", Args: []string{"run", "--host", "127.0.0.1", "--no-open-browser"}, Port: 7860, Health: "/health"},
+		Install: []Method{{Via: "uv", Pkg: "langflow-base", With: "langflow", Python: "3.12"}}, // that is where its command is
+		Pip:     []string{"langflow", "langflow-base"}, Image: []string{"langflowai/langflow"},
+		Run: &Run{Bin: "langflow", Args: []string{"run", "--host", "127.0.0.1", "--no-open-browser"}, Port: 7860, Health: "/health",
+			Login: &Login{User: "langflow", Env: "LANGFLOW_SUPERUSER_PASSWORD", Not: []string{"LANGFLOW_SUPERUSER", "LANGFLOW_AUTO_LOGIN"}}},
 	},
 	{
 		ID: "openclaw", Name: "OpenClaw", Kind: Service, Group: "automation", Brand: "openclaw",
@@ -190,7 +215,7 @@ var Tools = []*Tool{
 		ID: "msty", Name: "Msty", Kind: Service, Group: "local", Brand: "",
 		Blurb: "Chat with local and online models side by side.",
 		Home:  "https://msty.ai", Words: "llm chat compare",
-		Install: []Method{winget("CloudStack.Msty")}, Prog: `^Msty\b`,
+		Install: []Method{winget("CloudStack.Msty")}, Prog: `^Msty( ?Studio)?\b`,
 		Run: &Run{Exe: []string{"Msty.exe", "MstyStudio.exe"}, App: true},
 	},
 	{
@@ -340,7 +365,7 @@ var Tools = []*Tool{
 	{
 		ID: "cursor", Name: "Cursor", Kind: Agent, Group: "desktop", Brand: "cursor",
 		Blurb: "Code editor built around AI.", Home: "https://cursor.com", Words: "ide editor anysphere",
-		Install: []Method{winget("Anysphere.Cursor")}, Prog: `^Cursor( \(User\))?$`, Config: []string{".cursor"},
+		Install: []Method{winget("Anysphere.Cursor")}, Prog: `^(Cursor( \(User\))?|Grok Build)$`, Config: []string{".cursor"},
 		Run: &Run{Exe: []string{"Cursor.exe"}, App: true, NoUI: true},
 	},
 	{
@@ -382,7 +407,7 @@ var Tools = []*Tool{
 	{
 		ID: "vscode", Name: "Visual Studio Code", Kind: Agent, Group: "desktop", Brand: "vscode",
 		Blurb: "Microsoft's editor, home to most AI extensions.", Home: "https://code.visualstudio.com", Words: "vscode ide editor microsoft copilot",
-		Install: []Method{winget("Microsoft.VisualStudioCode")}, Prog: `^Microsoft Visual Studio Code( \(User\))?$`, Config: []string{".vscode"},
+		Install: []Method{winget("Microsoft.VisualStudioCode")}, Prog: `^(Microsoft )?Visual Studio Code( \(User\))?$`, Config: []string{".vscode"},
 		Run: &Run{Exe: []string{"Code.exe"}, App: true, NoUI: true},
 	},
 
@@ -390,7 +415,7 @@ var Tools = []*Tool{
 	{
 		ID: "comfyui", Name: "ComfyUI", Kind: Service, Group: "media", Brand: "comfyui",
 		Blurb: "Node-based image and video generation.", Home: "https://www.comfy.org", Words: "stable diffusion flux image video",
-		Install: []Method{winget("Comfy.ComfyUI-Desktop")}, Prog: `^ComfyUI\b`,
+		Install: []Method{winget("Comfy.ComfyUI-Desktop")}, Prog: `^Comfy(UI| Desktop)\b`,
 		Run: &Run{Exe: []string{"ComfyUI.exe"}, Port: 8188, CPU: []string{"--cpu"}, App: true},
 	},
 	{
@@ -490,7 +515,7 @@ var Tools = []*Tool{
 	{
 		ID: "docker", Name: "Docker Desktop", Kind: Service, Group: "base", Brand: "docker",
 		Blurb: "Runs databases and servers in containers.", Home: "https://www.docker.com/products/docker-desktop", Words: "containers wsl",
-		Install: []Method{winget("Docker.DockerDesktop")}, Prog: `^Docker Desktop$`,
+		Install: []Method{winget("Docker.DockerDesktop")}, Prog: `^Docker( Desktop)?$`,
 		Note: "Needs a restart the first time.",
 		Run:  &Run{Exe: []string{"Docker Desktop.exe"}, App: true, NoUI: true},
 	},
@@ -510,7 +535,12 @@ var Tools = []*Tool{
 		Install: []Method{winget("pnpm.pnpm")}, Npm: []string{"pnpm"}, Prog: `^pnpm$`, Cmd: "pnpm",
 	},
 	{
-		ID: "terminal", Name: "Windows Terminal", Kind: Runtime, Group: "base", Brand: "",
+		ID: "homebrew", Name: "Homebrew", Kind: Runtime, Group: "base", Brand: "homebrew", Only: "darwin",
+		Blurb: "Package manager that many tools for the Mac come through.", Home: "https://brew.sh", Words: "brew package manager",
+		Note: "Its installer runs in a Terminal window and asks for your password there.", Cmd: "brew",
+	},
+	{
+		ID: "terminal", Name: "Windows Terminal", Kind: Runtime, Group: "base", Brand: "", Only: "windows",
 		Blurb: "Tabs, colours and proper text for the command line.", Home: "https://github.com/microsoft/terminal",
 		Install: []Method{winget("Microsoft.WindowsTerminal")}, Prog: `^Windows Terminal$`, Msix: []string{"Microsoft.WindowsTerminal*"},
 	},

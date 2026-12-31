@@ -38,10 +38,12 @@ type Registry interface {
 
 // System is the machine being scanned.
 type System struct {
-	Windows        bool
+	OS             string // windows, linux or darwin: the kind of system looked at
+	Windows        bool   // Ximium itself runs on Windows, not only its made-up PC
+	Root           string // where the files of a made-up Linux or Mac begin
 	Home           string
-	Roaming        string // %APPDATA%
-	Local          string // %LOCALAPPDATA%
+	Roaming        string // %APPDATA%, ~/.config or ~/Library/Application Support
+	Local          string // %LOCALAPPDATA% or ~/.local/share
 	ProgramData    string
 	ProgramFiles   string
 	ProgramFiles86 string
@@ -50,12 +52,15 @@ type System struct {
 	Reg            Registry
 	Drives         []Drive
 
-	mu  sync.RWMutex
-	env map[string]string // upper-case name -> value
+	mu    sync.RWMutex
+	env   map[string]string // name, in capitals on Windows -> value
+	apart []string          // see Apart
 
 	pathMu sync.Mutex
 	path   []pathDir // what the folders on PATH hold, see pathFiles
 	pathAt time.Time
+
+	shell shellEnv
 }
 
 type pathDir struct {
@@ -70,11 +75,58 @@ func (s *System) DriveList() []Drive {
 	return s.Drives
 }
 
+// On reports whether the system looked at is Windows, linux or darwin.
+func (s *System) On(name string) bool { return s.OS == name }
+
+// Unix reports whether it is Linux or a Mac.
+func (s *System) Unix() bool { return s.OS != "windows" }
+
+// At is where a path such as /usr/share is on the system looked at.
+func (s *System) At(parts ...string) string {
+	return filepath.Join(append([]string{"/", s.Root}, parts...)...)
+}
+
+// Exe is the file name of a program.
+func (s *System) Exe(name string) string {
+	if s.Unix() {
+		return name
+	}
+	return name + ".exe"
+}
+
+// PyBin is the folder with the programs of a copy of Python or an environment.
+func (s *System) PyBin(dir string) string {
+	if s.Unix() {
+		return filepath.Join(dir, "bin")
+	}
+	return filepath.Join(dir, "Scripts")
+}
+
+// PySite is the folder with the packages of a copy of Python or an environment.
+func (s *System) PySite(dir string) string {
+	if !s.Unix() {
+		return filepath.Join(dir, "Lib", "site-packages")
+	}
+	all, _ := filepath.Glob(filepath.Join(dir, "lib", "python3*", "site-packages"))
+	if len(all) == 0 {
+		return filepath.Join(dir, "lib", "python3", "site-packages")
+	}
+	return all[len(all)-1]
+}
+
+// name is how a variable is looked up: Windows does not care about case.
+func (s *System) name(k string) string {
+	if s.Unix() {
+		return k
+	}
+	return strings.ToUpper(k)
+}
+
 // SetEnv replaces the environment snapshot.
 func (s *System) SetEnv(m map[string]string) {
 	up := make(map[string]string, len(m))
 	for k, v := range m {
-		up[strings.ToUpper(k)] = v
+		up[s.name(k)] = v
 	}
 	s.mu.Lock()
 	s.env = up
@@ -88,7 +140,7 @@ func (s *System) SetEnv(m map[string]string) {
 func (s *System) Env(k string) string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.env[strings.ToUpper(k)]
+	return s.env[s.name(k)]
 }
 
 // Environ returns the snapshot as KEY=value pairs with overrides applied.
@@ -101,9 +153,7 @@ func (s *System) Environ(over map[string]string) []string {
 	}
 	s.mu.RUnlock()
 	for k, v := range over {
-		if s.Windows {
-			k = strings.ToUpper(k)
-		}
+		k = s.name(k)
 		if v == "" {
 			delete(m, k)
 		} else {
@@ -195,7 +245,7 @@ func (s *System) Which(names ...string) string {
 				}
 				p := filepath.Join(d.dir, f)
 				st, err := os.Stat(p)
-				if err != nil || st.IsDir() {
+				if err != nil || st.IsDir() || s.Unix() && st.Mode()&0o111 == 0 {
 					continue
 				}
 				// The Store puts zero-byte stand-ins on PATH that open the
@@ -211,6 +261,9 @@ func (s *System) Which(names ...string) string {
 }
 
 func (s *System) candidates(n string) []string {
+	if s.Unix() {
+		return []string{n}
+	}
 	switch strings.ToLower(filepath.Ext(n)) {
 	case ".exe", ".cmd", ".bat":
 		return []string{n}

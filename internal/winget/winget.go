@@ -127,6 +127,7 @@ var codes = map[uint32]string{
 	0x8A150049: "The installer failed",
 	0x8A15004F: "The installed version is already newer",
 	0x8A150056: "This installer refuses to run as administrator. Start Ximium normally and try again",
+	0x8A150057: "Its files are in use or were changed. Close the program and try again",
 	0x8A150061: "It is already installed",
 	0x8A150068: "This package is pinned, so winget will not update it",
 	0x8A15006D: "The Windows install service is busy. Try again in a moment",

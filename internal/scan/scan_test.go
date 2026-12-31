@@ -15,7 +15,7 @@ import (
 
 func machine(t *testing.T) *sys.System {
 	t.Helper()
-	root := t.TempDir()
+	root := sys.Real(t.TempDir()) // on a Mac it lies behind a link
 	if err := fixture.Build(root); err != nil {
 		t.Fatal(err)
 	}
@@ -26,7 +26,7 @@ func TestEverything(t *testing.T) {
 	s := machine(t)
 	e := New(s)
 	ctx := context.Background()
-	if err := SaveDrives(s, WalkDrives(ctx, s, false)); err != nil {
+	if err := SaveDrives(s, WalkDrives(ctx, s, false, false)); err != nil {
 		t.Fatal(err)
 	}
 	e.Scan(ctx)
@@ -182,7 +182,7 @@ func TestEverything(t *testing.T) {
 	}
 	cc := one("Claude Code", "standalone")
 	same("Claude Code", cc.Version, "2.3.14")
-	can(cc, "update terminal reveal config web")
+	can(cc, "update terminal uninstall reveal config web")
 	one("uv", "standalone")
 	whisper := one("Whisper", "pip")
 	same("Whisper", whisper.X["pkg"]+" "+whisper.Version, "openai-whisper 20250625")
@@ -274,7 +274,7 @@ func TestEmpty(t *testing.T) {
 			t.Errorf("%s: %q %d items", r.ID, r.Err, len(r.Items))
 		}
 	}
-	for _, src := range All() {
+	for _, src := range All(s) {
 		if src.Watch != nil {
 			src.Watch(s)
 		}

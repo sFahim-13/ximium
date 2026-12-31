@@ -19,6 +19,9 @@ import (
 // scanCommands finds catalogue tools that were installed by a script or by
 // hand: a program on PATH that none of the package managers account for.
 func scanCommands(_ context.Context, s *sys.System) ([]Item, error) {
+	if s.Unix() {
+		return unixCommands(s), nil
+	}
 	owned := ownedDirs(s)
 	shims := map[string]bool{}
 	for _, d := range uvShims(s) {
@@ -58,28 +61,44 @@ func scanCommands(_ context.Context, s *sys.System) ([]Item, error) {
 		it := Item{ID: "cmd:" + t.ID, Name: t.Name, Source: "standalone", Path: p, When: modTime(p), Size: fileSize(p)}
 		it.use(t)
 		if PyLauncher(p) { // in an environment of its own that is on PATH
-			it.Version, it.Size = packageVersion(p, t.Pip), 0
+			it.Version, it.Size = packageVersion(s, p, t.Pip), 0
 		} else {
 			it.Version = FileVersion(p)
 			it.x("probe", "--version")
 		}
 		if t.ID == "claude-code" {
-			vd := filepath.Join(s.Home, ".local", "share", "claude", "versions")
-			ents, _ := os.ReadDir(vd)
-			best := ""
-			for _, e := range ents {
-				if v := e.Name(); v != "" && v[0] >= '0' && v[0] <= '9' && (best == "" || ver.Compare(v, best) > 0) {
-					best = v
-				}
-			}
-			if best != "" {
-				it.Version = best
-			}
+			it.Version = first(claudeVersion(s), it.Version)
 			it.x("selfupdate", "update")
+			it.x("own", claudeOwn(s, p))
 		}
 		it.x("exe", p)
 		return []Item{it}
 	}), nil
+}
+
+// claudeVersion is the newest version Claude Code has fetched for itself.
+func claudeVersion(s *sys.System) string {
+	ents, _ := os.ReadDir(filepath.Join(s.Home, ".local", "share", "claude", "versions"))
+	best := ""
+	for _, e := range ents {
+		if v := e.Name(); v != "" && v[0] >= '0' && v[0] <= '9' && (best == "" || ver.Compare(v, best) > 0) {
+			best = v
+		}
+	}
+	return best
+}
+
+// claudeOwn is the folder where Claude Code keeps its versions, if its own
+// installer has put this copy in place.
+func claudeOwn(s *sys.System, exe string) string {
+	dir := filepath.Join(s.Home, ".local", "share", "claude")
+	if !sys.SamePath(filepath.Dir(exe), filepath.Join(s.Home, ".local", "bin")) || !sys.IsDir(filepath.Join(dir, "versions")) {
+		return ""
+	}
+	if real := sys.Real(exe); s.Unix() && !sys.Under(real, sys.Real(dir)) {
+		return ""
+	}
+	return dir
 }
 
 // ownedDirs are places whose programs other sources already list.
@@ -92,7 +111,7 @@ func ownedDirs(s *sys.System) []string {
 		NpmPrefix(s), filepath.Join(s.Roaming, "npm"), scoopDir(s), choco,
 		filepath.Join(s.Local, "Microsoft", "WinGet"), filepath.Join(s.ProgramFiles, "WinGet"),
 		filepath.Join(s.Home, ".cargo", "bin"), filepath.Join(s.Local, "Volta"), filepath.Join(s.Home, ".bun", "install"),
-		uvToolDir(s), filepath.Join(s.Home, "go", "bin"),
+		UVTools(s), filepath.Join(s.Home, "go", "bin"),
 	}
 	return append(append(out, pipxDirs(s)...), pyScripts(s)...)
 }
@@ -101,7 +120,7 @@ func ownedDirs(s *sys.System) []string {
 func uvShims(s *sys.System) []string {
 	var out []string
 	bin := filepath.Join(s.Home, ".local", "bin")
-	for _, m := range append(glob(uvToolDir(s), "*", "uv-receipt.toml"), []string{}...) {
+	for _, m := range glob(UVTools(s), "*", "uv-receipt.toml") {
 		for _, line := range strings.Split(string(readSmall(m, 1<<20)), "\n") {
 			// entrypoints = [ { name = "x", install-path = "C:/..." }, ... ]
 			for {

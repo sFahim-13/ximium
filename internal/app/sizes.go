@@ -62,8 +62,10 @@ func stamp(p string) int64 {
 // sizeable reports whether an item's size is that of its own folder.
 func (a *App) sizeable(it *scan.Item) bool {
 	switch it.Source {
-	case "npm", "pnpm", "bun", "yarn", "volta", "extension", "scoop", "folder", "nvm", "fnm", "rustup", "uv", "pyenv", "store", "choco":
+	case "npm", "pnpm", "bun", "yarn", "volta", "extension", "scoop", "folder", "nvm", "fnm", "rustup", "uv", "pyenv", "store", "choco", "ximium", "brew", "flatpak", "mise", "asdf":
 		return it.Size == 0 && it.Path != ""
+	case "app", "appstore", "cask":
+		return it.Size == 0 && (it.X["app"] != "" || it.Source == "cask" || a.ownFolder(it.Path) && sys.IsDir(it.Path))
 	case "windows":
 		if it.Size != 0 || it.Path == "" {
 			return false
@@ -76,6 +78,9 @@ func (a *App) sizeable(it *scan.Item) bool {
 // ownFolder reports whether a folder can be taken for a program's own: not the
 // top of a drive, nor a place where many things live side by side.
 func (a *App) ownFolder(p string) bool {
+	if a.Sys.Unix() {
+		return a.safeToDelete(p) && !sys.SamePath(filepath.Dir(p), a.Sys.Home)
+	}
 	if len(filepath.Clean(p)) < 4 || filepath.Dir(p) == p || sys.Under(p, a.Sys.SystemRoot) || sys.Under(a.Sys.Home, p) || sys.Under(a.Sys.ProgramData, p) {
 		return false
 	}
@@ -247,6 +252,9 @@ func (a *App) askVersion(ctx context.Context, exe, arg string) (v string) {
 	defer cancel()
 	first := true
 	_ = proc.Run(ctx, proc.Job{Exe: exe, Args: strings.Fields(arg), Env: a.Sys.Environ(gpuOff), Dir: a.Sys.Home, Low: true, Line: func(s string, _ bool) {
+		if a.Sys.Unix() && strings.HasPrefix(s, "Warning: ") {
+			return // Ollama says first that it could not reach its server
+		}
 		if first { // later lines name compilers and libraries
 			first, v = false, versionIn(s)
 		}

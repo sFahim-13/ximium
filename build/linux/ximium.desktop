@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Ximium
+GenericName=AI tools manager
+Comment=All your AI tools. One small window.
+Exec=ximium
+Icon=ximium
+Terminal=false
+Categories=Development;Utility;
+Keywords=AI;LLM;agents;models;packages;services;n8n;Ollama;MCP;
+StartupWMClass=ximium
+StartupNotify=true

@@ -29,7 +29,16 @@ func OllamaModels(s *sys.System) string {
 	if d := s.Env("OLLAMA_MODELS"); d != "" {
 		return d
 	}
-	return filepath.Join(s.Home, ".ollama", "models")
+	own := filepath.Join(s.Home, ".ollama", "models")
+	if s.On("linux") && !sys.IsDir(filepath.Join(own, "manifests")) {
+		// Ollama's own installer runs it as a service with a user of its own.
+		for _, d := range ollamaService {
+			if sys.IsDir(filepath.Join(s.At(d), "manifests")) {
+				return s.At(d)
+			}
+		}
+	}
+	return own
 }
 
 type ollamaManifest struct {
@@ -48,8 +57,11 @@ func ollamaBlob(root, digest string) string {
 	return filepath.Join(root, "blobs", strings.Replace(digest, ":", "-", 1))
 }
 
-func scanOllama(_ context.Context, s *sys.System) ([]Item, error) {
+func scanOllama(ctx context.Context, s *sys.System) ([]Item, error) {
 	root := OllamaModels(s)
+	if OllamaLocked(s) && !sys.IsDir(filepath.Join(root, "manifests")) {
+		return askOllama(ctx, s), nil
+	}
 	man := filepath.Join(root, "manifests")
 	var files []string
 	FilesIn(man, func(p string, d fs.DirEntry) {

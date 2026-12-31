@@ -9,7 +9,6 @@ import (
 )
 
 func (a *App) readTables(ctx context.Context) (scan.DriveScan, error) {
-	d := scan.WalkDrives(ctx, a.Sys, false)
-	d.Table = true
+	d := scan.WalkDrives(ctx, a.Sys, false, true)
 	return d, ctx.Err()
 }

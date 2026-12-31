@@ -8,14 +8,15 @@ import {
 } from './actions'
 import { call } from './api'
 import { Bar, Button, Dot, Link, percent } from './bits'
-import { ago, count, cpu, day, exactly, plural, size, span } from './format'
+import { ago, collate, count, cpu, day, exactly, plural, size, span } from './format'
 import { BrandIcon, Glyph, ItemIcon, SourceIcon } from './icons'
 import { haveModel, methodName, pulling, StateText, TaskIcon, taskLine, taskTitle } from './list'
 import {
-  active, busyTasks, byId, chosen, copiesOf, drives, facts, go, installed, items, live, pick, reveal, settings, show, sourceName, stateOf, taskFor, taskForTool,
+  active, busyTasks, byId, chosen, copiesOf, drives, facts, go, installed, items, live, newName, pick, reveal, settings, shopName, show, sourceName, stateOf, taskFor, taskForTool,
   updateCount, updateOf, updates, view,
 } from './store'
-import type { Hit, Item, Model, Other, Quant, State, Task, Tool, Workflow } from './types'
+import { here, pc, thisPC } from './system'
+import type { Drive, Hit, Item, Method, Model, Other, Quant, State, Task, Tool, Workflow } from './types'
 
 export function Panel() {
   const r = chosen.value
@@ -66,12 +67,14 @@ function Facts({ list }: { list: [string, ComponentChildren][] }) {
   )
 }
 
-const Path = ({ path }: { path: string }) => (
+const Copied = ({ text, what, shown = text }: { text: string; what: string; shown?: string }) => (
   <span class="path">
-    <span>{path}</span>
-    <button type="button" class="icon" title="Copy the path" aria-label="Copy the path" onClick={() => copy(path, 'Path')}><Glyph name="copy" size={14} /></button>
+    <span>{shown}</span>
+    <button type="button" class="icon" title={`Copy the ${what.toLowerCase()}`} aria-label={`Copy the ${what.toLowerCase()}`} onClick={() => copy(text, what)}><Glyph name="copy" size={14} /></button>
   </span>
 )
+
+const Path = ({ path }: { path: string }) => <Copied text={path} what="Path" />
 
 /** The two or three things most likely wanted, then the rest as a short list. */
 function Actions({ list }: { list: Action[] }) {
@@ -150,6 +153,7 @@ function StateLine({ st }: { st?: State }) {
 
 function subtitle(i: Item): string {
   const s = sourceName(i.source)
+  const own = here.distro || 'system'
   switch (i.source) {
     case 'windows': return i.publisher || 'Windows program'
     case 'store': return 'From the Microsoft Store'
@@ -162,6 +166,16 @@ function subtitle(i: Item): string {
     case 'file': return 'Model file'
     case 'ollama': case 'lmstudio': case 'huggingface': return `Model in ${s}`
     case 'uv': case 'pipx': return `Python tool, installed with ${s}`
+    case 'apt': case 'rpm': case 'pacman': return i.kind === 'program' ? i.publisher || `${own} program` : `${own} package`
+    case 'app': return i.publisher || 'Installed on its own'
+    case 'appstore': return 'From the App Store'
+    case 'appimage': return 'AppImage, runs from its file'
+    case 'snap': return i.kind === 'program' ? 'Snap from the Snap Store' : 'Snap'
+    case 'flatpak': return i.kind === 'program' ? 'Flatpak' : 'Used by apps from Flatpak'
+    case 'cask': return 'App from Homebrew'
+    case 'ximium': return 'Installed by Ximium'
+    case 'clt': return 'Part of Apple’s Command Line Tools'
+    case 'system': return `Part of ${here.distro || 'the system'}`
   }
   return i.kind === 'runtime' ? `From ${s}` : `${s} package`
 }
@@ -172,7 +186,7 @@ function ItemDetail({ i }: { i: Item }) {
   const t = taskFor(i.id)
   const list = actionsFor(i)
   const off = list.find((a) => a.off)
-  const numbered = u && /^\d/.test(u.latest)
+  const numbered = u && newName(i, u)
   const tool = facts.tools.find((x) => x.id === i.tool)
   return (
     <>
@@ -194,6 +208,7 @@ function ItemDetail({ i }: { i: Item }) {
       )}
       {i.tool === 'ollama' && !!st?.loaded?.length && <LoadedModels st={st} />}
       {i.tool === 'n8n' && i.source !== 'container' && <Workflows st={st} />}
+      {i.kind === 'service' && i.tool && <SignIn i={i} on={!!st} />}
       <Section>
         <Facts list={[
           ['Version', i.version],
@@ -233,8 +248,9 @@ function Copies({ list }: { list: Item[] }) {
 function fitText(bytes: number): string {
   const g = card()
   const f = fitOf(bytes)
+  if (f === 'no') return `Too large for this ${pc()}’s memory`
+  if (g?.shared) return f === 'gpu' ? `In the ${size(facts.ram)} of memory` : 'Barely; everything else would have to close'
   if (f === 'gpu') return `In the graphics card’s ${size(g!.vram)}`
-  if (f === 'no') return 'Too large for this PC’s memory'
   return g ? `Partly; the graphics card has ${size(g.vram)}` : 'In memory, on the processor'
 }
 
@@ -253,6 +269,27 @@ function ServiceLog({ id, st }: { id: string; st?: State }) {
   return (
     <Section title={on && log.mine ? 'Log' : 'Log of the last run'} side={!(on && log.mine) && log.at ? <span class="dim">{ago(log.at)}</span> : <Link onClick={() => call('logs.folder')}>Folder</Link>}>
       <Console text={log.text.trimEnd()} />
+    </Section>
+  )
+}
+
+/** The account Ximium made up for a service that does not start without one. */
+function SignIn({ i, on }: { i: Item; on: boolean }) {
+  const [l, setL] = useState<{ user: string; password: string } | null>(null)
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    let live = true
+    call<typeof l>('login', { id: i.id }).then((x) => live && setL(x), () => {})
+    return () => void (live = false)
+  }, [i.id, on])
+  if (!l) return null
+  return (
+    <Section title="Sign in" side={<Link onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show'}</Link>}>
+      <Facts list={[
+        ['Name', <Copied text={l.user} what="Name" />],
+        ['Password', <Copied text={l.password} shown={open ? l.password : '•'.repeat(12)} what="Password" />],
+      ]} />
+      <p class="hint">Ximium made up this password for the first start. If you change it in {i.name}, yours counts.</p>
     </Section>
   )
 }
@@ -316,6 +353,13 @@ function OtherDetail({ o }: { o: Other }) {
 
 // ---------------------------------------------------------------- things to install
 
+/** How Ximium installs something, where a single word is not enough. */
+const how: Partial<Record<Method['via'], string>> = {
+  cask: 'Download from its makers, checked against Homebrew’s list', github: 'Newest release on GitHub, with its checksum', node: 'Download from nodejs.org, with its checksum',
+  python: 'uv, which Ximium brings along', vscode: 'Download from Microsoft, with its checksum', clt: 'Apple’s Command Line Tools', script: 'Its own installer, in a terminal',
+}
+const named = new Set<Method['via']>(['winget', 'npm', 'uv', 'docker', 'system', 'brew'])
+
 function ToolDetail({ t }: { t: Tool }) {
   const have = installed.value.get(t.id)
   if (have) return <ItemDetail i={have} />
@@ -329,7 +373,7 @@ function ToolDetail({ t }: { t: Tool }) {
       </Head>
       {job && <Progress t={job} />}
       <Section>
-        {m ? <Facts list={[['Installs with', methodName[m.via]], ['Package', m.pkg], ['On disk', m.disk && 'About ' + size(m.disk * 1024 * 1024)], ['Needs', m.via === 'npm' ? 'Node.js ' + range(m.node) : m.via === 'uv' ? 'uv, which brings Python along' : m.via === 'docker' ? 'Docker Desktop' : '']]} />
+        {m ? <Facts list={[['Installs with', how[m.via] ?? methodName(m.via)], ['Package', named.has(m.via) && m.pkg], ['On disk', m.disk && 'About ' + size(m.disk * 1024 * 1024)], ['Needs', m.via === 'npm' ? 'Node.js ' + range(m.node) : m.via === 'uv' ? 'uv, which brings Python along' : m.via === 'docker' ? (here.os === 'linux' ? 'Docker' : 'Docker Desktop') : '']]} />
           : <p class="hint">Ximium finds and runs it, but it has to be installed from its own site.</p>}
         {t.note && <p class="hint">{t.note}</p>}
       </Section>
@@ -352,7 +396,7 @@ function ModelDetail({ m }: { m: Model }) {
       <Head icon={<BrandIcon brand={m.brand} name={m.title} size={36} />} name={m.title} sub={`Model by ${m.by}`}>
         <p>{m.blurb}{about && ` It ${about}.`}</p>
       </Head>
-      <Section title="Sizes" side={g && <span class="dim">graphics card {size(g.vram)}</span>}>
+      <Section title="Sizes" side={g && <span class="dim">{g.shared ? `${size(facts.ram)} of memory here` : `graphics card ${size(g.vram)}`}</span>}>
         {m.sizes.map((s) => {
           const full = `${m.name}:${s.tag}`
           const have = haveModel(m.name, s.tag)
@@ -373,10 +417,10 @@ function SizeRow({ tag, full, bytes, have, best }: { tag: string; full: string; 
     <div class="entry tall">
       <span class="grow">
         <strong>{tag}</strong> {size(bytes)}
-        <span class={'dim' + (best ? ' best' : '')}>{best ? 'Best match for this PC' : f === 'gpu' ? 'Fits the graphics card' : f === 'ram' ? (card() ? 'Larger than the graphics card, slower' : 'Runs on the processor') : 'Too large for this PC'}</span>
+        <span class={'dim' + (best ? ' best' : '')}>{best ? `Best match for this ${pc()}` : f === 'no' ? `Too large for this ${pc()}` : card()?.shared ? (f === 'gpu' ? 'Fits in memory' : 'Barely fits in memory') : f === 'gpu' ? 'Fits the graphics card' : card() ? 'Larger than the graphics card, slower' : 'Runs on the processor'}</span>
       </span>
       {job ? <><Button small kind="plain" title="Cancel" onClick={() => cancel(job)}><span class="hot">{percent(job) || 'Starting…'}</span></Button><Bar t={job} /></>
-        : have ? <Button small kind="plain" onClick={() => reveal(have)}>On this PC</Button>
+        : have ? <Button small kind="plain" onClick={() => reveal(have)}>On this {pc()}</Button>
         : <Button small onClick={() => pull(full, bytes)}>Download</Button>}
     </div>
   )
@@ -412,8 +456,9 @@ function HitDetail({ h }: { h: Hit }) {
         </Section>
       )}
       <Section>
-        <Facts list={[['Version', h.version], ['Installs with', model ? 'Ollama' : methodName[h.via]], ['Package', !model && h.name], ['Downloads', h.count && count(h.count) + (h.via === 'npm' ? ' a week' : '')]]} />
-        {!model && h.via !== 'winget' && <p class="hint">Anyone can publish on {h.via === 'npm' ? 'npm' : 'PyPI'}. Check that this is the one you mean.</p>}
+        <Facts list={[['Version', h.version], ['Installs with', model ? 'Ollama' : h.via === 'system' ? here.distro || 'The system' : shopName(h.via)], ['Package', !model && h.name], ['Downloads', h.count && count(h.count) + (h.via === 'npm' ? ' a week' : '')]]} />
+        {(h.via === 'npm' || h.via === 'uv') && <p class="hint">Anyone can publish on {shopName(h.via)}. Check that this is the one you mean.</p>}
+        {h.via === 'system' && <p class="hint">The system asks for your password before it installs.</p>}
       </Section>
     </>
   )
@@ -462,13 +507,13 @@ function ThisPC() {
   const l = live.value
   const on = Object.keys(l.items).map((id) => byId.value.get(id)).filter((i): i is Item => !!i)
   const others = l.others ?? []
-  const idle = items.value.filter((i) => i.kind === 'service' && !l.items[i.id] && i.can?.some((c) => c === 'start' || c === 'launch')).sort((a, b) => Number(b.can!.includes('start')) - Number(a.can!.includes('start')) || a.name.localeCompare(b.name))
+  const idle = items.value.filter((i) => i.kind === 'service' && !l.items[i.id] && i.can?.some((c) => c === 'start' || c === 'launch')).sort((a, b) => Number(b.can!.includes('start')) - Number(a.can!.includes('start')) || collate(a.name, b.name))
   const [all, setAll] = useState(false)
   const shown = all ? idle : idle.slice(0, 5)
   const g = card() ?? facts.gpus[0]
   return (
     <>
-      <Head icon={null} name="This PC" sub={<>{g && <span class="block">{g.name}{g.vram > 0 && `, ${size(g.vram)}`}</span>}{facts.ram > 0 && size(facts.ram) + ' of memory'}</>} />
+      <Head icon={null} name={thisPC()} sub={<>{g && <span class="block">{g.name}{g.vram > 0 && !g.shared && `, ${size(g.vram)}`}</span>}{facts.ram > 0 && size(facts.ram) + ' of memory'}</>} />
       {view.value !== 'running' && <Section title="Running" side={(on.length + others.length > 0) && <span class="dim">{size([...on.map((i) => l.items[i.id].mem), ...others.map((o) => o.mem)].reduce((a, b) => a + b, 0))}</span>}>
         {on.map((i) => <Runner key={i.id} id={i.id} name={i.name} icon={<ItemIcon item={i} />} st={l.items[i.id]} list={actionsFor(i)} />)}
         {others.map((o) => <Runner key={o.id} id={o.id} name={o.name} icon={o.tool || o.brand ? <BrandIcon brand={o.brand} name={o.name} /> : <SourceIcon source="windows" />} st={o} list={actionsForOther(o)} />)}
@@ -515,23 +560,29 @@ function Runner({ id, name, icon, st, list }: { id: string; name: string; icon: 
   )
 }
 
+/** "C: Windows", "Macintosh HD", or where a disk is mounted. */
+const driveName = (d: Drive) =>
+  /^[A-Z]:/i.test(d.root) ? <>{d.root.replace(/\\$/, '')} {d.label && <span class="dim">{d.label}</span>}</> : d.label || (d.root === '/' ? 'System disk' : d.root)
+
 /** Free space, with the part that AI models take. */
 function Space() {
   const list = (drives.value.list ?? []).filter((d) => d.fixed && d.total)
   if (!list.length) return null
   const models = items.value.filter((i) => i.kind === 'model' && i.size && i.path)
   const low = (s: string) => s.toLowerCase().replaceAll('/', '\\')
+  // the drive with the longest matching start, since "/" is the start of everything
+  const on = (p: string) => list.filter((d) => low(p).startsWith(low(d.root))).sort((a, b) => b.root.length - a.root.length)[0]
   let sum = 0
   const rows = list.map((d) => {
-    const ai = models.filter((m) => low(m.path!).startsWith(low(d.root))).reduce((n, m) => n + m.size!, 0)
+    const ai = models.filter((m) => on(m.path!) === d).reduce((n, m) => n + m.size!, 0)
     sum += ai
     return { d, ai, used: d.total - d.free }
   })
   return (
     <Section title="Space" side={sum > 0 && <button type="button" class="link key" onClick={() => go('model')}><i />models {size(sum)}</button>}>
       {rows.map(({ d, ai, used }) => (
-        <div class="drive" key={d.root} title={`${d.label || d.root}: ${size(used)} of ${size(d.total)} used${ai ? `, ${size(ai)} by models` : ''}`}>
-          <div class="line"><span>{d.root.replace(/\\$/, '')} {d.label && <span class="dim">{d.label}</span>}</span><span class={d.free < d.total * 0.07 ? 'warn' : 'dim'}>{size(d.free)} free</span></div>
+        <div class="drive" key={d.root} title={`${d.root}: ${size(used)} of ${size(d.total)} used${ai ? `, ${size(ai)} by models` : ''}`}>
+          <div class="line"><span>{driveName(d)}</span><span class={d.free < d.total * 0.07 ? 'warn' : 'dim'}>{size(d.free)} free</span></div>
           <span class="gauge"><i style={{ width: (Math.max(0, used - ai) / d.total) * 100 + '%' }} /><b style={{ width: (Math.min(ai, used) / d.total) * 100 + '%' }} /></span>
         </div>
       ))}

@@ -33,7 +33,10 @@ type Boot struct {
 	Groups   [][2]string       `json:"groups"`
 	Models   []catalog.LLM     `json:"models"`
 	Home     string            `json:"home"`
+	OS       string            `json:"os"`
+	Distro   string            `json:"distro"` // the name of the Linux
 	Winget   bool              `json:"winget"`
+	Shops    []string          `json:"shops"` // more places to search in
 	Names    map[string]string `json:"names"` // source -> label
 	Copies   [][]string        `json:"copies"`
 }
@@ -65,6 +68,9 @@ func (a *App) Call(method, args string) (out any, err error) {
 			err = fmt.Errorf("something went wrong inside Ximium: %v", r)
 			a.crash(fmt.Sprintf("%s: %v\n%s", method, r, debug.Stack()))
 		}
+		if err != nil && a.Sys.Unix() {
+			err = errors.New(a.words(err.Error()))
+		}
 	}()
 	var p params
 	if args != "" {
@@ -89,6 +95,17 @@ func (a *App) Call(method, args string) (out any, err error) {
 		return nil, nil
 	case "act":
 		return a.act(p.ID, p.Action, p.Dir)
+	case "update.system":
+		return a.updateSystem(p.IDs)
+	case "goes":
+		it, err := a.find(p.ID)
+		if err != nil {
+			return nil, err
+		}
+		if it.Source == "uv-python" {
+			return a.pythonGoes(&it), nil
+		}
+		return a.goes(&it), nil
 	case "plan":
 		t := catalog.Get(p.Tool)
 		if t == nil {
@@ -133,10 +150,12 @@ func (a *App) Call(method, args string) (out any, err error) {
 		return map[string]any{"lines": lines, "next": next}, nil
 	case "log":
 		return a.serviceLog(p.ID)
+	case "login":
+		return a.login(p.ID)
 	case "workflows":
 		return a.workflows()
 	case "drives.scan":
-		a.scanDrives(p.Admin, false)
+		a.scanDrives(p.Admin, false, true)
 		return nil, nil
 	case "drives.stop":
 		a.stopDrives()
@@ -192,10 +211,10 @@ func (a *App) boot() Boot {
 		now = `{"items":{},"others":[]}`
 	}
 	b := Boot{Version: Version, Sources: a.Eng.Results(), Live: json.RawMessage(now), Settings: a.settings(), Tasks: a.Tasks.List(),
-		Updates: a.updateInfo(), Drives: a.driveInfo(), GPUs: a.gpus, RAM: sys.Memory(), Tools: catalog.Tools, Models: catalog.Models, Home: a.Sys.Home,
-		Winget: a.winget() != "", Names: map[string]string{}, Copies: a.copyGroups()}
+		Updates: a.updateInfo(), Drives: a.driveInfo(), GPUs: a.gpus, RAM: sys.Memory(), Tools: a.tools(), Models: catalog.Models, Home: a.Sys.Home,
+		OS: a.Sys.OS, Distro: a.distro(), Winget: !a.Sys.Unix() && a.winget() != "", Shops: a.shops(), Names: map[string]string{}, Copies: a.copyGroups()}
 	for _, g := range catalog.Groups {
-		b.Groups = append(b.Groups, [2]string{g.ID, g.Name})
+		b.Groups = append(b.Groups, [2]string{g.ID, a.words(g.Name)})
 	}
 	for _, s := range a.Eng.Sources {
 		b.Names[s.ID] = s.Label
@@ -241,7 +260,18 @@ func jobOf(s proc.Spec, args []string) proc.Job {
 	return proc.Job{Exe: s.Exe, Args: args, Dir: s.Dir, Env: s.Env}
 }
 
-func sysDocuments(home string) string {
+func (a *App) documents() string {
+	home := a.Sys.Home
+	if a.Sys.On("linux") { // it goes by another name in every language
+		b, _ := os.ReadFile(filepath.Join(a.Sys.Roaming, "user-dirs.dirs"))
+		for _, l := range strings.Split(string(b), "\n") {
+			if v, ok := strings.CutPrefix(strings.TrimSpace(l), "XDG_DOCUMENTS_DIR="); ok {
+				if d := strings.Replace(strings.Trim(v, `"`), "$HOME", home, 1); sys.IsDir(d) {
+					return d
+				}
+			}
+		}
+	}
 	for _, d := range []string{filepath.Join(home, "OneDrive", "Documents"), filepath.Join(home, "Documents")} {
 		if sys.IsDir(d) {
 			return d

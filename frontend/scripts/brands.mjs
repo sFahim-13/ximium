@@ -25,7 +25,7 @@ const fromSimple = {
   nodered: 'nodered', langflow: 'langflow', ffmpeg: 'ffmpeg', jupyter: 'jupyter', qdrant: 'qdrant', postgresql: 'postgresql', redis: 'redis',
   nodedotjs: 'nodedotjs', python: 'python', uv: 'uv', git: 'git', docker: 'docker', github: 'github', bun: 'bun', pnpm: 'pnpm',
   zedindustries: 'zedindustries', npm: 'npm', yarn: 'yarn', pypi: 'pypi', conda: 'anaconda', rust: 'rust', go: 'go',
-  dotnet: 'dotnet', openjdk: 'openjdk', cplusplus: 'cplusplus', android: 'android', podman: 'podman', anaconda: 'anaconda', choco: 'chocolatey', linux: 'linux', ubuntu: 'ubuntu', debian: 'debian', deno: 'deno',
+  dotnet: 'dotnet', openjdk: 'openjdk', cplusplus: 'cplusplus', android: 'android', podman: 'podman', anaconda: 'anaconda', choco: 'chocolatey', linux: 'linux', ubuntu: 'ubuntu', debian: 'debian', deno: 'deno', homebrew: 'homebrew', flatpak: 'flatpak', snap: 'snapcraft',
 }
 
 const out = {}

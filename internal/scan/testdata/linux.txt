@@ -1,0 +1,82 @@
+agent     apt        Visual Studio Code             1.112.0        =vscode launch,update,uninstall,reveal,config,web exe:/usr/share/code/code pkg:code
+agent     extension  Claude Code for VS Code        2.3.14         =claude-code uninstall,reveal,web
+agent     extension  Cline                          3.58.0         =cline uninstall,reveal,web
+agent     extension  GitHub Copilot Chat            0.41.2         =copilot-cli uninstall,reveal,web
+agent     mcp        context7                                      config
+agent     mcp        filesystem                                    config
+agent     mcp        github                                        config
+agent     mcp        n8n                                           config
+agent     mcp        playwright                                    config
+agent     npm        Gemini CLI                     0.38.1         =gemini-cli terminal,update,uninstall,reveal,config,web pkg:@google/gemini-cli
+agent     pip        Whisper                        20250625       =whisper terminal,update,uninstall,reveal,web pkg:openai-whisper
+agent     standalone Claude Code                    2.3.14         =claude-code update,terminal,uninstall,reveal,config,web exe:/home/dev/.local/bin/claude
+agent     standalone Whisper                                       =whisper terminal,reveal,web exe:/home/dev/.local/bin/whisper
+agent     uv         Aider                          0.86.1         =aider terminal,update,uninstall,reveal,web pkg:aider-chat
+agent     uv         Hugging Face CLI               1.4.0          =hf terminal,update,uninstall,reveal,web pkg:huggingface-hub
+model     huggingface FLUX.2-klein-4B                               delete,reveal,web
+model     huggingface faster-whisper-large-v3                       delete,reveal,web
+model     huggingface lj_speech                                     delete,reveal,web
+model     lmstudio   GLM-4.7-Q2_K                                  delete,reveal,web
+model     lmstudio   Qwen3.5-9B-Q4_K_M                             delete,reveal,web
+model     lmstudio   gpt-oss-20b-Q4_K_M                            delete,reveal,web
+model     lmstudio   mmproj-Qwen3.5-9B-BF16                        delete,reveal,web
+model     ollama     gemma4:e4b                                    run,update,delete,reveal,web
+model     ollama     llama3.2:3b                                   run,update,delete,reveal,web
+model     ollama     nomic-embed-text:latest                       run,update,delete,reveal,web
+model     ollama     qwen3-coder:30b                               run,update,delete,reveal,web
+model     ollama     qwen3.8:27b                                   run,update,delete,reveal,web
+model     ollama     someone/my-writer:7b                          run,update,delete,reveal,web
+package   apt        bash                           5.2.37         dep update,web pkg:bash
+package   apt        containerd                     2.1.3          dep update,uninstall,web pkg:containerd
+package   apt        jq                             1.8.1          update,uninstall,web pkg:jq
+package   apt        libavcodec61                   7.1.1          dep update,uninstall,web pkg:libavcodec61
+package   apt        libssl3t64                     3.5.3          dep update,uninstall,web pkg:libssl3t64
+package   apt        python3-pip                    25.1.1         dep update,uninstall,web pkg:python3-pip
+package   apt        python3-requests               2.32.5         dep update,uninstall,web pkg:python3-requests
+package   apt        ripgrep                        14.1.1         update,uninstall,web pkg:ripgrep
+package   apt        tmux                           3.5a           update,uninstall,web pkg:tmux
+package   cargo      tauri-cli                      2.9.6          uninstall,reveal,web pkg:tauri-cli
+package   extension  Prettier - Code formatter      11.0.2         uninstall,reveal,web
+package   extension  Python                         2026.18.0      uninstall,reveal,web
+package   extension  Python                         2026.20.0      uninstall,reveal,web
+package   npm        npm                            11.21.3        dep update,uninstall,reveal pkg:npm
+package   npm        pm2                            6.0.14         update,uninstall,reveal,web pkg:pm2
+package   npm        typescript                     5.9.3          update,uninstall,reveal,web pkg:typescript
+package   npm        vercel                         50.1.6         update,uninstall,reveal,web pkg:vercel
+package   pip        numpy                          2.3.5          dep update,uninstall,reveal,web pkg:numpy
+package   pip        yt-dlp                         2025.12.8      update,uninstall,reveal,web pkg:yt-dlp
+package   snap       Core 24                        20260911       dep update,uninstall,reveal pkg:core24
+package   snap       snapd                          2.73           dep update,uninstall,reveal pkg:snapd
+program   app        Zotero                                        launch,reveal exe:/opt/zotero/zotero
+program   appimage   Obsidian                       1.12.4         launch,uninstall,reveal exe:/home/dev/Downloads/Obsidian-1.12.4.AppImage
+program   apt        Files                          49.1           launch,update,uninstall,reveal,web exe:/usr/bin/nautilus pkg:nautilus
+program   apt        GNU Image Manipulation Program 3.0.6          launch,update,uninstall,reveal,web exe:/usr/bin/gimp pkg:gimp
+program   apt        Google Chrome                  145.0.7632.75  launch,update,uninstall,reveal,web exe:/opt/google/chrome/chrome pkg:google-chrome-stable
+program   apt        Htop                           3.4.1          launch,update,uninstall,reveal,web exe:/usr/bin/htop pkg:htop
+program   apt        OBS Studio                     32.0.4         launch,update,uninstall,reveal,web exe:/usr/bin/obs pkg:obs-studio
+program   apt        VLC media player               3.0.21         launch,update,uninstall,reveal,web exe:/usr/bin/vlc pkg:vlc
+program   flatpak    Alpaca                         8.4.1          launch,update,uninstall,reveal,web pkg:com.jeffser.Alpaca scope:--system
+program   flatpak    Discord                        0.0.119        launch,update,uninstall,reveal,web pkg:com.discordapp.Discord scope:--system
+program   snap       Firefox                        148.0-1        launch,update,uninstall,reveal pkg:firefox
+program   snap       Spotify                        1.2.74.477     launch,update,uninstall,reveal pkg:spotify
+runtime   apt        FFmpeg                         7.1.1          =ffmpeg terminal,update,uninstall,reveal,web exe:/usr/bin/ffmpeg pkg:ffmpeg
+runtime   apt        Git                            2.51.0         =git terminal,update,uninstall,reveal,web exe:/usr/bin/git pkg:git
+runtime   apt        build-essential                12.12ubuntu1   update,uninstall pkg:build-essential
+runtime   apt        nvidia-driver-580              580.95.05      update,uninstall,web pkg:nvidia-driver-580
+runtime   apt        openjdk-21-jdk                 21.0.9+10      update,uninstall,web pkg:openjdk-21-jdk
+runtime   apt        python3                        3.13.7         dep update,uninstall,web pkg:python3
+runtime   flatpak    org.gnome.Platform             49             dep uninstall,reveal pkg:org.gnome.Platform//49 scope:--system
+runtime   nvm        Node.js                        22.22.0        =node reveal,web exe:/home/dev/.nvm/versions/node/v22.22.0/bin/node
+runtime   nvm        Node.js                        24.18.0        =node reveal,web exe:/home/dev/.nvm/versions/node/v24.18.0/bin/node
+runtime   rustup     Rust stable                    1.92.0         reveal,web
+runtime   standalone Bun                                           =bun update,terminal,reveal,web exe:/home/dev/.bun/bin/bun
+runtime   standalone uv                                            =uv update,terminal,reveal,web exe:/home/dev/.local/bin/uv
+runtime   system     Python                         3.13.7         =python reveal,terminal,web
+runtime   uv-python  Python                         3.12.12        =python terminal,reveal,uninstall,web pkg:cpython-3.12.12-linux-x86_64-gnu
+service   appimage   LM Studio                      0.4.6-1        =lm-studio launch,uninstall,reveal,config,web exe:/home/dev/Applications/LM-Studio-0.4.6-1-x64.AppImage
+service   apt        Docker                         28.5.1         =docker start,update,uninstall,web exe:/usr/bin/dockerd unit:docker.service pkg:docker.io
+service   apt        Redis                          8.0.2          =redis start,update,uninstall,reveal,web exe:/usr/bin/redis-server unit:redis-server.service pkg:redis-server
+service   npm        OpenClaw                       2026.12.18     =openclaw start,terminal,update,uninstall,reveal,config,web pkg:openclaw
+service   npm        n8n                            2.48.3         =n8n start,update,uninstall,reveal,config,web pkg:n8n
+service   standalone Ollama                                        =ollama start,update,terminal,reveal,config,web exe:/usr/local/bin/ollama unit:ollama.service
+service   ximium     llama.cpp                      b13368         =llama-cpp terminal,update,uninstall,reveal,web exe:/home/dev/.local/opt/llama-cpp/llama-server

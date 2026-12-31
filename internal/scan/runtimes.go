@@ -16,6 +16,9 @@ import (
 // scanRuntimes finds languages and tools that do not register themselves with
 // Windows: version managers, unzipped copies, per-user toolchains.
 func scanRuntimes(_ context.Context, s *sys.System) ([]Item, error) {
+	if s.Unix() {
+		return unixRuntimes(s), nil
+	}
 	var out []Item
 	entries := uninstallEntries(s)
 	registered := func(re func(string) bool, v string) bool {
@@ -71,25 +74,7 @@ func scanRuntimes(_ context.Context, s *sys.System) ([]Item, error) {
 		node(p, "standalone", "")
 	}
 
-	// Rust toolchains.
-	rh := s.Env("RUSTUP_HOME")
-	if rh == "" {
-		rh = filepath.Join(s.Home, ".rustup")
-	}
-	for _, t := range subdirs(filepath.Join(rh, "toolchains")) {
-		d := filepath.Join(rh, "toolchains", t)
-		name, v := "Rust "+t, ""
-		switch channel, _, _ := strings.Cut(t, "-"); channel { // of stable-x86_64-pc-windows-msvc
-		case "stable", "beta", "nightly":
-			name, v = "Rust "+channel, rustVersion(d)
-		default:
-			if t[0] >= '0' && t[0] <= '9' {
-				name, v = "Rust", channel
-			}
-		}
-		it := add("rust:"+t, name, v, "rustup", "rust", d)
-		it.Blurb, it.Web, it.Tags = "Rust toolchain", "https://www.rust-lang.org", "cargo rustc "+t
-	}
+	out = append(out, rustup(s)...)
 
 	// .NET SDKs share one folder.
 	sdk := filepath.Join(s.ProgramFiles, "dotnet", "sdk")
@@ -104,38 +89,13 @@ func scanRuntimes(_ context.Context, s *sys.System) ([]Item, error) {
 	}
 
 	// JDKs that IDEs download.
-	for _, d := range subdirs(filepath.Join(s.Home, ".jdks")) {
-		p := filepath.Join(s.Home, ".jdks", d)
-		if !sys.Exists(filepath.Join(p, "bin", "java.exe")) {
-			continue
-		}
-		v := ""
-		headers2(filepath.Join(p, "release"), func(k, x string) {
-			if k == "JAVA_VERSION" {
-				v = strings.Trim(x, `"`)
-			}
-		})
-		it := add("jdk:"+d, "Java (JDK)", first(v, reDigits.FindString(d)), "standalone", "openjdk", p)
-		it.Tags = d
+	for _, p := range glob(s.Home, ".jdks", "*") {
+		out = append(out, jdk(s, p, filepath.Base(p))...)
 	}
 
 	// Single programs on PATH that nothing else explains.
 	owned := ownedDirs(s)
-	for _, x := range []struct{ cmd, name, brand, web, words, reg, ask string }{
-		{"ffmpeg", "FFmpeg", "ffmpeg", "https://ffmpeg.org", "video audio", "ffmpeg", "-version"},
-		{"git", "Git", "git", "https://git-scm.com", "version control", "git", "--version"},
-		{"gh", "GitHub CLI", "github", "https://cli.github.com", "", "github cli", "--version"},
-		{"uv", "uv", "uv", "https://docs.astral.sh/uv", "astral python", "uv", "--version"},
-		{"bun", "Bun", "bun", "https://bun.sh", "javascript", "bun", "--version"},
-		{"pnpm", "pnpm", "pnpm", "https://pnpm.io", "javascript package manager", "pnpm", "--version"},
-		{"deno", "Deno", "deno", "https://deno.com", "javascript typescript", "deno", "--version"},
-		{"go", "Go", "go", "https://go.dev", "golang", "go programming language", "version"},
-		{"docker", "Docker CLI", "docker", "https://www.docker.com", "containers", "docker desktop", "--version"},
-		{"java", "Java", "openjdk", "https://openjdk.org", "jre jdk", "java", "-version"},
-		{"nvcc", "CUDA compiler", "nvidia", "https://developer.nvidia.com/cuda-toolkit", "cuda nvidia gpu", "nvidia cuda", ""},
-		{"cmake", "CMake", "", "https://cmake.org", "build", "cmake", "--version"},
-		{"adb", "Android platform tools", "android", "https://developer.android.com/tools/releases/platform-tools", "adb android", "android sdk platform-tools", "--version"},
-	} {
+	for _, x := range singles {
 		p := s.Which(x.cmd)
 		if p == "" || !strings.EqualFold(filepath.Ext(p), ".exe") || s.Windows && sys.Under(p, s.SystemRoot) || sys.IsStoreStub(p) {
 			continue
@@ -179,6 +139,60 @@ func scanRuntimes(_ context.Context, s *sys.System) ([]Item, error) {
 		}
 	}
 	return out, nil
+}
+
+// singles are tools of one file that people keep on PATH: the command, its
+// name, brand, page, words to find it by, how it registers with Windows, and
+// how to ask for its version.
+var singles = []struct{ cmd, name, brand, web, words, reg, ask string }{
+	{"ffmpeg", "FFmpeg", "ffmpeg", "https://ffmpeg.org", "video audio", "ffmpeg", "-version"},
+	{"git", "Git", "git", "https://git-scm.com", "version control", "git", "--version"},
+	{"gh", "GitHub CLI", "github", "https://cli.github.com", "", "github cli", "--version"},
+	{"uv", "uv", "uv", "https://docs.astral.sh/uv", "astral python", "uv", "--version"},
+	{"bun", "Bun", "bun", "https://bun.sh", "javascript", "bun", "--version"},
+	{"pnpm", "pnpm", "pnpm", "https://pnpm.io", "javascript package manager", "pnpm", "--version"},
+	{"deno", "Deno", "deno", "https://deno.com", "javascript typescript", "deno", "--version"},
+	{"go", "Go", "go", "https://go.dev", "golang", "go programming language", "version"},
+	{"docker", "Docker CLI", "docker", "https://www.docker.com", "containers", "docker desktop", "--version"},
+	{"java", "Java", "openjdk", "https://openjdk.org", "jre jdk", "java", "-version"},
+	{"nvcc", "CUDA compiler", "nvidia", "https://developer.nvidia.com/cuda-toolkit", "cuda nvidia gpu", "nvidia cuda", ""},
+	{"cmake", "CMake", "", "https://cmake.org", "build", "cmake", "--version"},
+	{"adb", "Android platform tools", "android", "https://developer.android.com/tools/releases/platform-tools", "adb android", "android sdk platform-tools", "--version"},
+}
+
+// rustup lists Rust toolchains.
+func rustup(s *sys.System) []Item {
+	var out []Item
+	root := filepath.Join(first(s.Env("RUSTUP_HOME"), filepath.Join(s.Home, ".rustup")), "toolchains")
+	for _, t := range subdirs(root) {
+		d := filepath.Join(root, t)
+		name, v := "Rust "+t, ""
+		switch channel, _, _ := strings.Cut(t, "-"); channel { // of stable-x86_64-pc-windows-msvc
+		case "stable", "beta", "nightly":
+			name, v = "Rust "+channel, rustVersion(d)
+		default:
+			if t[0] >= '0' && t[0] <= '9' {
+				name, v = "Rust", channel
+			}
+		}
+		out = append(out, Item{ID: "rust:" + t, Kind: catalog.Runtime, Name: name, Version: v, Source: "rustup", Brand: "rust", Path: d, When: modTime(d),
+			Blurb: "Rust toolchain", Web: "https://www.rust-lang.org", Tags: "cargo rustc " + t})
+	}
+	return out
+}
+
+// jdk describes the Java in a folder, if there is one.
+func jdk(s *sys.System, dir, name string) []Item {
+	if !sys.Exists(filepath.Join(dir, "bin", s.Exe("java"))) {
+		return nil
+	}
+	v := ""
+	headers2(filepath.Join(dir, "release"), func(k, x string) {
+		if k == "JAVA_VERSION" {
+			v = strings.Trim(x, `"`)
+		}
+	})
+	return []Item{{ID: "jdk:" + name, Kind: catalog.Runtime, Name: "Java (JDK)", Version: first(v, reDigits.FindString(name)), Source: "standalone", Brand: "openjdk", Path: dir, When: modTime(dir), Tags: name}}
 }
 
 // rustVersion reads what a channel such as "stable" stands for at the moment.

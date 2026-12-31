@@ -100,10 +100,21 @@ func (a *App) look(ctx context.Context) {
 		return
 	}
 	items := a.Eng.Items()
+	own := map[int]string{}
 	a.liveMu.Lock()
 	cpu := a.meter.Read(ps)
+	for id, p := range a.pending {
+		if p.state == "starting" && p.pid > 0 {
+			own[p.pid] = id
+		}
+	}
+	for id, m := range a.mine {
+		if slices.ContainsFunc(ps, func(p proc.Proc) bool { return p.PID == m.PID && p.Start == m.Start }) {
+			own[m.PID] = id
+		}
+	}
 	a.liveMu.Unlock()
-	now, others := live.Match(items, ps, proc.Listeners(), cpu, a.Sys.SystemRoot, a.setPorts())
+	now, others := live.Match(items, ps, proc.Listeners(), cpu, a.Sys.SystemRoot, a.setPorts(), own)
 	for i := range items {
 		it := &items[i]
 		if it.Source == "container" && it.X["state"] == "running" {
@@ -121,6 +132,9 @@ func (a *App) look(ctx context.Context) {
 		}
 		if st := now[it.ID]; st != nil && it.Tool == "ollama" && len(st.Ports) > 0 {
 			st.Loaded = ollamaLoaded(ctx, a.ollamaURL())
+			if had := a.state(it.ID); (had == nil || len(had.Ports) == 0) && scan.OllamaLocked(a.Sys) {
+				a.rescan("ollama") // only now can it be asked for its models
+			}
 		}
 	}
 
@@ -224,6 +238,9 @@ func (a *App) startSpec(it *scan.Item, hold bool) (proc.Spec, error) {
 			return s, fmt.Errorf("%s has no %q command; reinstalling it may help", it.Name, t.Run.Bin)
 		}
 		node := filepath.Join(it.X["prefix"], "node.exe")
+		if a.Sys.Unix() {
+			node = filepath.Join(it.X["prefix"], "bin", "node")
+		}
 		if !sys.Exists(node) {
 			node = a.Sys.Which("node")
 		}
@@ -239,14 +256,18 @@ func (a *App) startSpec(it *scan.Item, hold bool) (proc.Spec, error) {
 		s.Args = append([]string{filepath.Join(it.Path, filepath.FromSlash(script))}, s.Args...)
 		env["PATH"] = filepath.Dir(node) + string(os.PathListSeparator) + a.Sys.Env("PATH")
 	case "uv", "pipx", "pip":
-		s.Exe = filepath.Join(it.X["scripts"], t.Run.Bin+".exe")
+		s.Exe = filepath.Join(it.X["scripts"], a.Sys.Exe(t.Run.Bin))
+		a.outside(it, env)
+		if err := a.account(t, env); err != nil {
+			return s, err
+		}
 	case "folder":
 		s.Exe, s.Dir = it.X["python"], it.Path
 		s.Args = append([]string{"-s", it.X["main"]}, s.Args...)
 		if hold {
 			s.Args = append(s.Args, t.Run.CPU...)
 		}
-	case "windows", "standalone":
+	case "windows", "standalone", "ximium", "apt", "rpm", "pacman", "brew", "cask", "app":
 		s.Exe = it.X["exe"]
 	default:
 		return s, errors.New("Ximium cannot start this kind of install")
@@ -293,7 +314,7 @@ func (a *App) startItem(it *scan.Item) error {
 	if st := a.state(it.ID); st != nil && len(st.Procs) > 0 && !(it.Tool == "ollama" && len(st.Ports) == 0) {
 		return nil // already running, or on its way
 	}
-	hold := a.settings().HoldGPU
+	hold := a.hold()
 	p := &pending{state: "starting", since: time.Now(), held: hold}
 	a.liveMu.Lock()
 	if q := a.pending[it.ID]; q != nil && q.state == "starting" {
@@ -303,6 +324,11 @@ func (a *App) startItem(it *scan.Item) error {
 	a.pending[it.ID] = p
 	a.liveMu.Unlock()
 	a.wake()
+	if t := catalog.Get(it.Tool); t != nil && a.isUnit(it) {
+		item := *it
+		go a.startUnit(&item, t, p)
+		return nil
+	}
 	if err := a.launchService(it, p); err != nil {
 		a.settle(it.ID, p)
 		return err
@@ -318,7 +344,11 @@ func (a *App) launchService(it *scan.Item, p *pending) error {
 	}
 	t := catalog.Get(it.Tool)
 	if n := a.portOf(t); n > 0 {
-		if who := a.portUser(n); who != "" {
+		who := a.portUser(n)
+		for end := time.Now().Add(2 * time.Second); who != "" && time.Now().Before(end); who = a.portUser(n) {
+			time.Sleep(100 * time.Millisecond) // it may have stopped only just now
+		}
+		if who != "" {
 			return fmt.Errorf("port %d is already used by %s", n, who)
 		}
 	}
@@ -400,7 +430,7 @@ func (a *App) awaitStart(it *scan.Item, t *catalog.Tool, p *pending, spec proc.S
 		tree := proc.Tree(ps, p.pid)
 		if len(tree) == 0 {
 			// Some launchers hand over to another program and leave.
-			if now, _ := live.Match([]scan.Item{*it}, ps, nil, nil, a.Sys.SystemRoot, nil); now[it.ID] != nil {
+			if now, _ := live.Match([]scan.Item{*it}, ps, nil, nil, a.Sys.SystemRoot, nil, nil); now[it.ID] != nil {
 				tree = now[it.ID].Procs
 			} else {
 				a.notice("error", it.Name+" stopped right after starting", lastWords(spec.Log), it.ID)
@@ -539,7 +569,10 @@ func (a *App) stopItem(it *scan.Item) error {
 // end stops a group of programs and waits until they are gone.
 func (a *App) end(it *scan.Item, ps []proc.Proc) error {
 	t := catalog.Get(it.Tool)
-	ps = slices.Clone(ps)
+	ps, err := a.endUnits(it, slices.Clone(ps))
+	if err != nil || len(ps) == 0 {
+		return err
+	}
 	in := map[int]bool{}
 	for _, p := range ps {
 		in[p.PID] = true
@@ -549,14 +582,14 @@ func (a *App) end(it *scan.Item, ps []proc.Proc) error {
 	case it.Tool == "docker":
 		// Killing it could damage running containers.
 		return a.stopDocker(it)
-	case it.Tool == "ollama":
+	case it.Tool == "ollama" && !a.Sys.Unix():
 		// The tray program restarts the server when it goes away, so it has to
 		// be first.
 		grace = 0
 		slices.SortStableFunc(ps, func(x, y proc.Proc) int {
 			return b2i(strings.Contains(strings.ToLower(y.Name), "app")) - b2i(strings.Contains(strings.ToLower(x.Name), "app"))
 		})
-	case t != nil && t.Run != nil && t.Run.App:
+	case t != nil && t.Run != nil && t.Run.App || it.X["app"] != "":
 		grace = 6 * time.Second
 		if proc.CloseWindows(in) == 0 {
 			grace = 0
@@ -567,7 +600,7 @@ func (a *App) end(it *scan.Item, ps []proc.Proc) error {
 		}
 		sent := false
 		for _, p := range ps {
-			if !in[p.PPID] && proc.Interrupt(p.PID) == nil {
+			if !in[p.PPID] && proc.Ask(p.PID) == nil {
 				sent = true
 			}
 		}
@@ -618,6 +651,9 @@ func (a *App) stopDocker(it *scan.Item) error {
 	cli := a.Sys.Which("docker")
 	if cli == "" {
 		cli = filepath.Join(filepath.Dir(it.X["exe"]), "resources", "bin", "docker.exe")
+		if app := it.X["app"]; app != "" {
+			cli = filepath.Join(app, "Contents", "Resources", "bin", "docker")
+		}
 	}
 	if !sys.Exists(cli) {
 		return errors.New("quit it from its icon next to the clock")
@@ -688,7 +724,10 @@ func (a *App) restart(it *scan.Item) error {
 }
 
 func dockerErr(err error) error {
-	if strings.Contains(err.Error(), "docker_engine") || strings.Contains(err.Error(), "docker.sock") {
+	if strings.Contains(err.Error(), "permission denied") {
+		return errors.New("Docker runs, but your account may not use it yet. Install Docker from the Install page to change that, or run: sudo usermod -aG docker $USER")
+	}
+	if s := err.Error(); strings.Contains(s, "docker_engine") || strings.Contains(s, "docker.sock") || strings.Contains(s, "no Docker engine") {
 		return errors.New("Docker is not running")
 	}
 	return err
@@ -720,8 +759,12 @@ func (a *App) openTerminal(it *scan.Item, dir string) error {
 	}
 	switch {
 	case it.Source == "venv":
-		dir = filepath.Dir(it.Path)
-		return open(filepath.Join(it.Path, "Scripts", "activate.bat"))
+		env, note := a.quiet()
+		script := filepath.Join(it.Path, "Scripts", "activate.bat")
+		if a.Sys.Unix() {
+			script = filepath.Join(it.Path, "bin", "activate")
+		}
+		return shell.TerminalIn(filepath.Dir(it.Path), env, note, script)
 	case it.Source == "wsl":
 		return open("wsl.exe", "-d", it.X["distro"])
 	case it.X["python"] != "" && it.Tool == "python":
@@ -733,6 +776,12 @@ func (a *App) openTerminal(it *scan.Item, dir string) error {
 	}
 	cmd := strings.Fields(t.Cmd)
 	// The full path works even when a fresh install is not on PATH yet.
+	if a.Sys.Unix() {
+		if p := a.commandOf(it, cmd[0]); p != "" && a.Sys.Which(cmd[0]) != p {
+			cmd[0] = p
+		}
+		return open(cmd...)
+	}
 	switch it.Source {
 	case "uv", "pipx", "pip":
 		if p := filepath.Join(it.X["scripts"], cmd[0]+".exe"); sys.Exists(p) {
@@ -753,11 +802,12 @@ func (a *App) openTerminal(it *scan.Item, dir string) error {
 // quiet is the environment for a terminal, and what to say in it: while the
 // GPU hold is on, nothing there finds the graphics card.
 func (a *App) quiet() (env []string, note string) {
-	if !a.settings().HoldGPU {
+	if !a.hold() {
 		return a.Sys.Environ(nil), ""
 	}
 	set := maps.Clone(gpuOff)
-	// Linux only gets the variables that are named here.
-	set["WSLENV"] = strings.TrimPrefix(a.Sys.Env("WSLENV")+":CUDA_VISIBLE_DEVICES:HIP_VISIBLE_DEVICES", ":")
+	if !a.Sys.Unix() { // Linux on Windows only gets the variables that are named here
+		set["WSLENV"] = strings.TrimPrefix(a.Sys.Env("WSLENV")+":CUDA_VISIBLE_DEVICES:HIP_VISIBLE_DEVICES", ":")
+	}
 	return a.Sys.Environ(set), "GPU hold is on in Ximium: what runs in this window does not see the graphics card."
 }

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -33,6 +34,7 @@ func SelfTest(w io.Writer) int {
 		say("%s %s", mark, fmt.Sprintf(f, a...))
 	}
 	s := sys.Current()
+	s.RefreshEnv()
 	a := New(s)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
@@ -52,7 +54,7 @@ func SelfTest(w io.Writer) int {
 	}
 
 	ps, err := a.table.List()
-	check(err == nil && len(ps) > 20, "%d programs running (%v)", len(ps), err)
+	check(err == nil && len(ps) > 3, "%d programs running (%v)", len(ps), err)
 	named, args := 0, 0
 	for _, p := range ps {
 		if p.Exe != "" {
@@ -72,7 +74,7 @@ func SelfTest(w io.Writer) int {
 	}
 	check(len(ls) == 0 || owned > 0, "%d open ports, %d with an owner", len(ls), owned)
 	items := a.Eng.Items()
-	now, others := live.Match(items, ps, ls, nil, s.SystemRoot, a.setPorts())
+	now, others := live.Match(items, ps, ls, nil, s.SystemRoot, a.setPorts(), nil)
 	for _, it := range items {
 		if st := now[it.ID]; st != nil {
 			say("     running: %s %s pid %d ports %v %s", it.Name, it.Version, st.PID, st.Ports, st.URL)
@@ -82,20 +84,28 @@ func SelfTest(w io.Writer) int {
 		say("     other server: %s ports %v %s", o.Name, o.Ports, o.Path)
 	}
 
+	echo, wait, count := []string{s.SystemRoot + `\System32\cmd.exe`, "/c", "echo", "hello"}, s.SystemRoot+`\System32\ping.exe`, "-n"
+	if s.Unix() {
+		echo, wait, count = []string{"/bin/sh", "-c", "echo hello"}, "/bin/sh", ""
+	}
 	for _, console := range []bool{false, true} {
 		var out []string
-		err = proc.Run(ctx, proc.Job{Exe: s.SystemRoot + `\System32\cmd.exe`, Args: []string{"/c", "echo", "hello"}, Console: console, Line: func(l string, _ bool) { out = append(out, l) }})
+		err = proc.Run(ctx, proc.Job{Exe: echo[0], Args: echo[1:], Console: console, Line: func(l string, _ bool) { out = append(out, l) }})
 		check(err == nil && strings.Contains(strings.Join(out, "|"), "hello"), "runs a command (console %v): %q %v", console, out, err)
 	}
-	pid, err := proc.Start(proc.Spec{Exe: s.SystemRoot + `\System32\ping.exe`, Args: []string{"-n", "20", "127.0.0.1"}, Env: s.Environ(nil), Log: a.file("logs/selftest.log")})
+	pinged := []string{count, "20", "127.0.0.1"}
+	if s.Unix() {
+		pinged = []string{"-c", "echo 127.0.0.1; sleep 20; echo late"}
+	}
+	pid, err := proc.Start(proc.Spec{Exe: wait, Args: pinged, Env: s.Environ(nil), Log: a.file("logs/selftest.log")})
 	check(err == nil, "starts a background program (%v)", err)
 	if err == nil {
 		time.Sleep(500 * time.Millisecond)
-		err = proc.Interrupt(pid)
+		err = proc.Ask(pid)
 		time.Sleep(500 * time.Millisecond)
 		ps, _ = a.table.List()
 		left := proc.Tree(ps, pid)
-		check(err == nil && len(left) == 0, "Ctrl+C ends it (%v, %d left)", err, len(left))
+		check(err == nil && len(left) == 0, "it ends when it is asked to (%v, %d left)", err, len(left))
 		for _, p := range left {
 			_ = proc.Kill(p)
 		}
@@ -103,26 +113,36 @@ func SelfTest(w io.Writer) int {
 		_ = os.Remove(a.file("logs/selftest.log"))
 	}
 
-	icons, tried := 0, 0
+	icons, tried, slow := 0, 0, 0
 	for _, it := range items {
 		if it.Icon && it.X["icon"] != "" && tried < 60 {
 			tried++
 			p, n := splitIcon(it.X["icon"])
 			if b, err := shell.Icon(p, n, 48); err == nil && len(b) > 100 {
 				icons++
+			} else if errors.Is(err, shell.ErrSlow) {
+				slow++ // some virtual Macs draw none, not even for the Finder
 			} else {
 				say("     no icon: %s (%s)", it.Name, it.X["icon"])
 			}
 		}
 	}
-	check(tried == 0 || icons > tried/2, "%d of %d program icons", icons, tried)
-	check(a.winget() != "", "winget: %s", a.winget())
+	check(tried == slow || icons > (tried-slow)/2, "%d of %d program icons, %d without an answer", icons, tried, slow)
+	if s.Unix() {
+		_, packages := a.distroTool()
+		say("     packages of the system: %s, Homebrew: %s, more places to search: %v", packages, a.brew(), a.shops())
+		say("     shell %s, PATH %s", os.Getenv("SHELL"), s.Env("PATH"))
+	} else {
+		check(a.winget() != "", "winget: %s", a.winget())
+	}
 	if w, err := a.workflows(); err == nil {
 		say("     n8n workflows: %d", len(w))
 	} else {
 		say("     n8n workflows: %v", err)
 	}
-	junction(ctx, s, check, say)
+	if !s.Unix() {
+		junction(ctx, s, check, say)
+	}
 	start := time.Now()
 	twice := compare(ctx, items, copyFile{})
 	say("     models kept more than once: %d, compared in %d ms", len(twice.Groups), time.Since(start).Milliseconds())

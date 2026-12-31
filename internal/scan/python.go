@@ -21,17 +21,22 @@ type pyEnv struct {
 	dir     string
 	origin  string
 	version string
+	exe     string   // on Linux and Mac, where one folder can hold several
+	sites   []string // and where the packages lie in more than one place
 }
 
 // pythonEnvs lists every copy of Python, wherever it came from.
 func pythonEnvs(s *sys.System) []pyEnv { return lastPythons.get(s, readPythons) }
 
 func readPythons(s *sys.System) []pyEnv {
+	if s.Unix() {
+		return unixPythons(s)
+	}
 	var found []pyEnv
 	add := func(origin, version string, dirs ...string) {
 		for _, d := range dirs {
 			if d != "" {
-				found = append(found, pyEnv{filepath.Clean(d), origin, version})
+				found = append(found, pyEnv{dir: filepath.Clean(d), origin: origin, version: version})
 			}
 		}
 	}
@@ -68,7 +73,7 @@ func readPythons(s *sys.System) []pyEnv {
 	if uvp == "" {
 		uvp = filepath.Join(s.Roaming, "uv", "python")
 	}
-	add("uv", "", glob(uvp, "cpython-*")...)
+	add("uv-python", "", uvPythons(uvp)...)
 	add("pyenv", "", glob(s.Home, ".pyenv", "pyenv-win", "versions", "*")...)
 	for _, base := range []string{s.Home, s.ProgramData, s.Local} {
 		for _, n := range []string{"miniconda3", "anaconda3", "miniforge3", "mambaforge", "Miniconda3", "Anaconda3"} {
@@ -104,6 +109,14 @@ func readPythons(s *sys.System) []pyEnv {
 // a package that is in the list already.
 func pyScripts(s *sys.System) []string {
 	var out []string
+	if s.Unix() { // where these folders are shared with everything else
+		for _, e := range pythonEnvs(s) {
+			if e.origin != "system" && e.origin != "standalone" && e.origin != "brew" {
+				out = append(out, filepath.Join(e.dir, "bin"))
+			}
+		}
+		return out
+	}
 	for _, e := range pythonEnvs(s) {
 		out = append(out, filepath.Join(e.dir, "Scripts"))
 	}
@@ -115,6 +128,9 @@ func pyScripts(s *sys.System) []string {
 // make for a command written in Python. Starting one, even to ask for its
 // version, loads Python and all that the command imports.
 func PyLauncher(exe string) bool {
+	if pyScript(exe) != "" {
+		return true
+	}
 	if st, err := os.Stat(exe); err != nil || st.Size() > 2<<20 {
 		return false
 	}
@@ -127,8 +143,8 @@ func PyLauncher(exe string) bool {
 
 // packageVersion reads the version of the package that a command in a Scripts
 // folder belongs to.
-func packageVersion(exe string, names []string) string {
-	for _, d := range subdirs(filepath.Join(filepath.Dir(filepath.Dir(exe)), "Lib", "site-packages")) {
+func packageVersion(s *sys.System, exe string, names []string) string {
+	for _, d := range subdirs(s.PySite(filepath.Dir(filepath.Dir(exe)))) {
 		stem, ok := strings.CutSuffix(d, ".dist-info")
 		n, v, _ := strings.Cut(stem, "-")
 		if ok && slices.Contains(names, catalog.NormPip(n)) {
@@ -165,6 +181,9 @@ func (e pyEnv) guessVersion() string {
 }
 
 func scanPython(_ context.Context, s *sys.System) ([]Item, error) {
+	if s.Unix() {
+		return scanUnixPython(s), nil
+	}
 	envs := pythonEnvs(s)
 	uninst := map[string]regEntry{}
 	for _, e := range uninstallEntries(s) {
@@ -194,8 +213,11 @@ func scanPython(_ context.Context, s *sys.System) ([]Item, error) {
 				n++
 			}
 		}
-		it.fact("Packages", strconv.Itoa(n))
+		it.fact("Packages", strings.TrimPrefix(strconv.Itoa(n), "0"))
 		it.x("python", exe)
+		if e.origin == "uv-python" {
+			it.x("pkg", filepath.Base(e.dir))
+		}
 		if u, ok := uninst[v]; ok && e.origin == "python.org" {
 			it.x("uninstall", u.uninstall)
 			it.x("quiet", u.quiet)
@@ -350,9 +372,21 @@ func recordSize(path string) int64 {
 	return sum
 }
 
-func uvToolDir(s *sys.System) string {
+// uvPythons lists the copies of Python uv has fetched. "cpython-3.13-..." is
+// only a link to the newest one of them.
+func uvPythons(dir string) []string {
+	return slices.DeleteFunc(glob(dir, "cpython-*"), func(d string) bool {
+		return !sys.SamePath(filepath.Base(sys.Real(d)), filepath.Base(d))
+	})
+}
+
+// UVTools is where uv keeps the tools it installed.
+func UVTools(s *sys.System) string {
 	if d := s.Env("UV_TOOL_DIR"); d != "" {
 		return d
+	}
+	if s.Unix() {
+		return filepath.Join(s.Local, "uv", "tools")
 	}
 	return filepath.Join(s.Roaming, "uv", "tools")
 }
@@ -360,6 +394,9 @@ func uvToolDir(s *sys.System) string {
 func pipxDirs(s *sys.System) []string {
 	if d := s.Env("PIPX_HOME"); d != "" {
 		return []string{filepath.Join(d, "venvs")}
+	}
+	if s.Unix() {
+		return []string{filepath.Join(s.Local, "pipx", "venvs"), filepath.Join(s.Home, ".local", "pipx", "venvs"), filepath.Join(s.Roaming, "pipx", "venvs")}
 	}
 	return []string{filepath.Join(s.Home, "pipx", "venvs"), filepath.Join(s.Local, "pipx", "pipx", "venvs"), filepath.Join(s.Local, "pipx", "venvs")}
 }
@@ -369,7 +406,7 @@ func pipxDirs(s *sys.System) []string {
 func scanPyTools(_ context.Context, s *sys.System) ([]Item, error) {
 	type job struct{ dir, name, manager string }
 	var jobs []job
-	td := uvToolDir(s)
+	td := UVTools(s)
 	for _, n := range subdirs(td) {
 		if sys.Exists(filepath.Join(td, n, "uv-receipt.toml")) {
 			jobs = append(jobs, job{filepath.Join(td, n), n, "uv"})
@@ -384,7 +421,7 @@ func scanPyTools(_ context.Context, s *sys.System) ([]Item, error) {
 		norm := catalog.NormPip(j.name)
 		it := Item{ID: j.manager + ":" + norm, Kind: catalog.Package, Name: j.name, Source: j.manager, Path: j.dir, When: modTime(j.dir)}
 		var size int64
-		for _, p := range sitePackages(filepath.Join(j.dir, "Lib", "site-packages"), nil) {
+		for _, p := range sitePackages(s.PySite(j.dir), nil) {
 			size += p.Size
 			if catalog.NormPip(p.X["pkg"]) == norm {
 				it.Name, it.Version, it.Blurb, it.Web = p.X["pkg"], p.Version, p.Blurb, p.Web
@@ -400,8 +437,8 @@ func scanPyTools(_ context.Context, s *sys.System) ([]Item, error) {
 			it.Tags += " " + j.name
 		}
 		it.x("pkg", j.name)
-		it.x("python", filepath.Join(j.dir, "Scripts", "python.exe"))
-		it.x("scripts", filepath.Join(j.dir, "Scripts"))
+		it.x("python", filepath.Join(s.PyBin(j.dir), s.Exe("python")))
+		it.x("scripts", s.PyBin(j.dir))
 		if v := venvVersion(j.dir); v != "" {
 			it.fact("Python", v)
 		}
@@ -411,11 +448,16 @@ func scanPyTools(_ context.Context, s *sys.System) ([]Item, error) {
 
 // venvVersion reads the Python version out of pyvenv.cfg.
 func venvVersion(dir string) string {
+	return reDigits.FindString(venvSays(dir, "version", "version_info"))
+}
+
+// VenvHome is the folder with the Python that an environment was made from.
+func VenvHome(dir string) string { return venvSays(dir, "home") }
+
+func venvSays(dir string, keys ...string) string {
 	for _, line := range strings.Split(string(readSmall(filepath.Join(dir, "pyvenv.cfg"), 64<<10)), "\n") {
-		k, v, ok := strings.Cut(line, "=")
-		k = strings.TrimSpace(k)
-		if ok && (k == "version" || k == "version_info") {
-			return reDigits.FindString(v)
+		if k, v, ok := strings.Cut(line, "="); ok && slices.Contains(keys, strings.TrimSpace(k)) {
+			return strings.TrimSpace(v)
 		}
 	}
 	return ""

@@ -7,11 +7,12 @@ import { Bar, Button, Dot, Marked, percent, Title } from './bits'
 import { ago, cpu, day, exactly, short, size, span } from './format'
 import { BrandIcon, Glyph, ItemIcon, SourceIcon } from './icons'
 import {
-  active, byId, choosable, context, copiesOf, factOf, facts, from, installed, menu, pick, picked, placeOf, rows as allRows, type Row, sort, sortBy, sorted, sourceName, spotOf, stateOf,
+  active, byId, choosable, context, copiesOf, factOf, facts, from, installed, menu, newName, pick, picked, placeOf, rows as allRows, type Row, sort, sortBy, sorted, sourceName, spotOf, stateOf,
   taskFor, taskForTool, tasks, updateOf, updates, type View, view, words,
 } from './store'
-import { homeOf } from './paths'
-import type { Item, State, Task } from './types'
+import { homeOf, tilde } from './paths'
+import { here, pc } from './system'
+import type { Item, Method, State, Task } from './types'
 
 type Thing = Extract<Row, { t: 'item' | 'other' }>
 
@@ -35,7 +36,7 @@ function Version({ i }: { i?: Item }) {
   return (
     <>
       {i.version}
-      {u && view.value !== 'updates' && <span class="newer" title={/^\d/.test(u.latest) ? u.latest + ' is available' : 'A newer build is available'}>↑</span>}
+      {u && view.value !== 'updates' && <span class="newer" title={newName(i, u) ? u.latest + ' is available' : 'A newer build is available'}>↑</span>}
     </>
   )
 }
@@ -78,7 +79,7 @@ export function StateText({ st, port }: { st?: State; port?: boolean }) {
 function Latest({ r }: { r: Thing }) {
   const u = updates.value.items?.[r.id]
   if (!u) return null
-  return <span class={updateOf(r.id) ? 'hot' : 'dim'}>{/^\d/.test(u.latest) ? u.latest : 'Newer build'}</span>
+  return <span class={updateOf(r.id) ? 'hot' : 'dim'} title={u.latest}>{newName(item(r), u) || 'Newer build'}</span>
 }
 
 const quick = new Set(['open', 'launch', 'start', 'stop'])
@@ -136,9 +137,9 @@ function Name({ r, st }: { r: Thing; st?: State }) {
       <Dot st={st} />
       {i ? <ItemIcon item={i} /> : o!.tool || o!.brand ? <BrandIcon brand={o!.brand} name={o!.name} /> : <SourceIcon source="windows" />}
       <Title text={(i ?? o!).name} />
-      {copies > 0 && !only && <span class="twice" title={`This model is on the PC ${copies + 1} times`} aria-label={copies + 1 + ' copies'}>×{copies + 1}</span>}
+      {copies > 0 && !only && <span class="twice" title={`This model is on the ${pc()} ${copies + 1} times`} aria-label={copies + 1 + ' copies'}>×{copies + 1}</span>}
       <span class="b">
-        {i?.path && (only || i.source === 'file' || i.source === 'venv') ? <Within dir={copies ? spotOf(i.id) : homeOf(i.path, i.name)} />
+        {i?.path && (only || i.source === 'file' || i.source === 'venv') ? <Within dir={tilde(copies ? spotOf(i.id) : homeOf(i.path, i.name), facts.home)} />
           : <span>{i ? about(i) : o!.path}</span>}
       </span>
     </span>
@@ -174,7 +175,12 @@ function Offer({ icon, name, by, blurb, side, children, t }: { icon: ComponentCh
   )
 }
 
-export const methodName = { winget: 'winget', npm: 'npm', uv: 'uv', docker: 'Docker', ollama: 'Ollama' }
+const methods: Record<Method['via'], string> = {
+  winget: 'winget', npm: 'npm', uv: 'uv', docker: 'Docker', cask: 'Download', github: 'GitHub', node: 'nodejs.org', python: 'uv', vscode: 'Microsoft', system: 'System package',
+  brew: 'Homebrew', clt: 'Apple', script: 'Its installer',
+}
+/** A word for how something is installed. */
+export const methodName = (via: Method['via']) => (via === 'system' && here.distro) || methods[via]
 
 function ToolRow({ r }: { r: Extract<Row, { t: 'tool' }> }) {
   const { tool } = r
@@ -184,7 +190,7 @@ function ToolRow({ r }: { r: Extract<Row, { t: 'tool' }> }) {
   const u = it && updateOf(it.id)
   return (
     <Offer icon={it ? <ItemIcon item={{ ...it, brand: tool.brand, name: tool.name }} size={24} /> : <BrandIcon brand={tool.brand} name={tool.name} size={24} />} name={tool.name} blurb={tool.blurb} t={t}
-      side={it ? it.version : m && <>{methodName[m.via]}{m.disk ? ' · ' + size(m.disk * 1024 * 1024) : ''}</>}>
+      side={it ? it.version : m && <>{methodName(m.via)}{m.disk ? ' · ' + size(m.disk * 1024 * 1024) : ''}</>}>
       {t ? <Button small kind="plain" title="Cancel" onClick={() => cancel(t)}><span class="hot">{percent(t) || 'Installing…'}</span></Button>
         : u ? <Button small onClick={() => update(it!)}>Update</Button>
         : it ? <span class="have"><Glyph name="check" size={14} />Installed</span>
@@ -249,6 +255,7 @@ export function TaskIcon({ t, size: px = 24 }: { t: Task; size?: number }) {
   const i = t.item ? byId.value.get(t.item) : t.tool ? installed.value.get(t.tool) : undefined
   if (t.kind === 'pull') return <BrandIcon brand={(byId.value.get('ollama:' + t.title) ?? i)?.brand ?? 'ollama'} name={t.title} size={px} />
   if (i) return <ItemIcon item={i} size={px} />
+  if (t.items) return <SourceIcon source={t.items[0].split(':')[0]} size={px} />
   return <ToolIcon id={t.tool} name={t.title} size={px} />
 }
 
@@ -287,7 +294,7 @@ export function rowMenu(r: Row, x: number, y: number) {
   if (r.t === 'task' && active(r.task)) list = [{ id: 'cancel', label: 'Cancel', run: () => cancel(r.task) }]
   if (r.t === 'item' && view.value === 'updates') {
     const u = updateOf(r.id)
-    if (u) list.push({ id: 'skip', label: 'Skip ' + (/^\d/.test(u.latest) ? u.latest : 'this build'), run: () => skip(r.id, u.latest) })
+    if (u) list.push({ id: 'skip', label: 'Skip ' + (newName(r.item, u) || 'this build'), run: () => skip(r.id, u.latest) })
   }
   if (!list.length) return
   const from = list.findIndex((a) => ['reveal', 'config', 'web'].includes(a.id))

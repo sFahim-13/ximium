@@ -93,6 +93,7 @@ func (f *fakeReg) Values(h, path string, v int) map[string]any {
 func Fake(root string) *System {
 	home := filepath.Join(root, "Users", "dev")
 	s := &System{
+		OS:             "windows",
 		Home:           home,
 		Roaming:        filepath.Join(home, "AppData", "Roaming"),
 		Local:          filepath.Join(home, "AppData", "Local"),
@@ -123,12 +124,6 @@ func Fake(root string) *System {
 	s.SetEnv(env)
 	return s
 }
-
-// Current is only meaningful on Windows; elsewhere XIMIUM_ROOT names a fake one.
-func Current() *System { return Fake(os.Getenv("XIMIUM_ROOT")) }
-
-func (s *System) RefreshEnv()    {}
-func (s *System) RefreshDrives() {}
 
 // Real returns where a file or folder is once every link on the way to it is
 // followed.

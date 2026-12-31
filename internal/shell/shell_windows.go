@@ -79,6 +79,12 @@ func Launch(exe string, env []string) error {
 	return err
 }
 
+// TerminalIn opens a terminal window in which an environment of Python is
+// active.
+func TerminalIn(dir string, env []string, note, activate string) error {
+	return Terminal(dir, env, note, []string{activate})
+}
+
 // Terminal opens a command in a window of its own and leaves the prompt there.
 // Windows shows it in whatever is set as the default terminal, on Windows 11
 // usually Windows Terminal. Going through wt.exe would lose the environment and

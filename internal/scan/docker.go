@@ -40,11 +40,21 @@ func scanDocker(ctx context.Context, _ *sys.System) ([]Item, error) {
 			it.fact("Compose project", p)
 			it.Tags += " " + p
 		}
-		for _, p := range c.Ports {
-			if p.PublicPort > 0 && p.Type == "tcp" {
-				it.x("port", strconv.Itoa(p.PublicPort))
+		t, port := catalog.Get(it.Tool), 0
+		for _, p := range c.Ports { // in no particular order
+			if p.PublicPort == 0 || p.Type != "tcp" {
+				continue
+			}
+			if t != nil && t.Run != nil && p.PrivatePort == t.Run.Port {
+				port = p.PublicPort
 				break
 			}
+			if port == 0 || p.PublicPort < port {
+				port = p.PublicPort
+			}
+		}
+		if port > 0 {
+			it.x("port", strconv.Itoa(port))
 		}
 		it.x("container", c.ID)
 		it.x("state", c.State)

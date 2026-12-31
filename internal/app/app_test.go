@@ -5,15 +5,19 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"ximium/internal/catalog"
 	"ximium/internal/fixture"
 	"ximium/internal/proc"
 	"ximium/internal/scan"
@@ -24,6 +28,7 @@ import (
 func TestMain(m *testing.M) {
 	fixture.Act()
 	os.Setenv("XIMIUM_DOCKER", "/nowhere/docker.sock")
+	openStore()
 	os.Exit(m.Run())
 }
 
@@ -42,22 +47,69 @@ type rig struct {
 
 func newRig(t *testing.T, env ...string) *rig {
 	t.Helper()
-	t.Parallel()
-	root := t.TempDir()
-	l, err := net.Listen("tcp", "127.0.0.1:0") // a free port for the made-up Ollama
+	return rigOf(t, fixture.Build, env...)
+}
+
+// alone lets only one test at a time start services with ports of their own,
+// such as 5678 for n8n.
+func alone(t *testing.T) {
+	services.Lock()
+	t.Cleanup(services.Unlock)
+}
+
+var (
+	services sync.Mutex
+	lastPort atomic.Int32
+)
+
+// freePort returns an address nobody uses. Its port lies below those that the
+// system hands out for connections, where another test could get it by chance.
+func freePort(t *testing.T) string {
+	t.Helper()
+	for range 500 {
+		at := fmt.Sprintf("127.0.0.1:%d", 21000+lastPort.Add(1))
+		if l, err := net.Listen("tcp", at); err == nil {
+			l.Close()
+			return at
+		}
+	}
+	t.Fatal("no free port")
+	return ""
+}
+
+// folder is like t.TempDir, but has patience with programs that are just ending
+// and still write into it.
+func folder(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "ximium")
 	if err != nil {
 		t.Fatal(err)
 	}
-	l.Close()
-	if err := fixture.Build(root); err != nil {
+	t.Cleanup(func() {
+		for range 50 {
+			if os.RemoveAll(dir) == nil {
+				return
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+	})
+	return dir
+}
+
+func rigOf(t *testing.T, build func(string) error, env ...string) *rig {
+	t.Helper()
+	t.Parallel()
+	root := sys.Real(folder(t))
+	host := freePort(t) // for the made-up Ollama
+	if err := build(root); err != nil {
 		t.Fatal(err)
 	}
 	if err := fixture.Arm(root); err != nil {
 		t.Fatal(err)
 	}
-	s := sys.Fake(root)
+	s := fixture.System(root)
 	vars := map[string]string{}
-	for _, kv := range append(s.Environ(nil), append(env, "OLLAMA_HOST="+l.Addr().String())...) {
+	for _, kv := range append(s.Environ(nil), append(env, "OLLAMA_HOST="+host)...) {
 		k, v, _ := strings.Cut(kv, "=")
 		vars[k] = v
 	}
@@ -70,7 +122,7 @@ func newRig(t *testing.T, env ...string) *rig {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	r.ctx = ctx
-	t.Cleanup(func() { cancel(); fixture.Tidy(root) })
+	t.Cleanup(func() { cancel(); r.Close(); fixture.Tidy(root) })
 	r.Eng.Scan(ctx)
 	return r
 }
@@ -211,6 +263,15 @@ func TestInstallPackages(t *testing.T) {
 	r.done(r.call("install.package", map[string]any{"via": "winget", "name": "Obsidian.Obsidian"}))
 	r.byName("Obsidian", "windows")
 
+	// What winget only unpacked it takes away again, without a window that asks.
+	r.done(r.call("install.package", map[string]any{"via": "winget", "name": "OpenAI.Codex"}))
+	r.done(r.call("act", map[string]any{"id": r.byName("Codex", "windows").ID, "action": "uninstall"}))
+	for _, it := range r.Eng.Items() {
+		if it.Name == "Codex" && it.Source == "windows" {
+			t.Errorf("still there: %+v", it)
+		}
+	}
+
 	bad := r.finish(r.call("install.package", map[string]any{"via": "npm", "name": "missing-thing"}))
 	if bad.State != tasks.Failed || bad.Err != "npm has no package with that name" {
 		t.Errorf("missing npm package: %+v", bad)
@@ -229,6 +290,51 @@ func TestInstallPackages(t *testing.T) {
 	r.fails("install.package", map[string]any{"via": "curl", "name": "x"}, "cannot install")
 }
 
+// A part that npm cannot build is no reason to fail when the tool works without.
+func TestSpareParts(t *testing.T) {
+	r := newRig(t)
+	dir := filepath.Join(scan.GlobalModules(r.Sys, scan.NpmPrefix(r.Sys)), "some-tool")
+	part := filepath.Join(dir, "node_modules", "needs-a-compiler")
+	install := func() tasks.Task {
+		r.write(filepath.Join(part, "index.js"), "x")
+		return r.finish(r.Tasks.Add(tasks.Spec{Kind: "install", Title: "Some tool", Lane: "install", Run: func(ctx context.Context, run *tasks.Run) error {
+			return r.npmInstall(ctx, run, "some-tool", "", []string{"esbuild", "needs-a-compiler"})
+		}}))
+	}
+	if got := install(); got.State != "failed" {
+		t.Errorf("a part it needs is missing, and the install is %s", got.State)
+	}
+	r.write(filepath.Join(dir, "package.json"), `{"optionalDependencies": {"needs-a-compiler": "^1.0.0"}}`)
+	if got := install(); got.State != "done" || !strings.Contains(r.log(got.ID), "needs-a-compiler is left out") {
+		t.Errorf("%s %s\n%s", got.State, got.Err, r.log(got.ID))
+	}
+	if sys.Exists(part) {
+		t.Error("half a part is still there")
+	}
+}
+
+func TestLogin(t *testing.T) {
+	r := newRig(t)
+	tool := catalog.Get("langflow")
+	env := map[string]string{}
+	if err := r.account(tool, env); err != nil || len(env["LANGFLOW_SUPERUSER_PASSWORD"]) != 16 {
+		t.Fatalf("%v %v", env, err)
+	}
+	again := map[string]string{}
+	if err := r.account(tool, again); err != nil || !maps.Equal(env, again) {
+		t.Errorf("the second start uses another password: %v and %v, %v", env, again, err)
+	}
+	none := map[string]string{}
+	if err := r.account(catalog.Get("n8n"), none); err != nil || len(none) > 0 {
+		t.Errorf("n8n gets %v", none)
+	}
+	t.Run("own", func(t *testing.T) {
+		if err := newRig(t, "LANGFLOW_AUTO_LOGIN=true").account(tool, none); err != nil || len(none) > 0 {
+			t.Errorf("%v although the person has seen to it", none)
+		}
+	})
+}
+
 func TestUpdate(t *testing.T) {
 	r := newRig(t)
 	// npm holds back a set-up step; the task says so and offers to run it.
@@ -241,7 +347,7 @@ func TestUpdate(t *testing.T) {
 		t.Fatalf("no word about the held step: %+v", task)
 	}
 	task = r.done(r.call(task.Fix.Method, task.Fix.Args))
-	if task.Fix != nil || !strings.Contains(r.log(task.ID), "--allow-scripts=esbuild") {
+	if task.Fix != nil || !strings.Contains(r.log(task.ID), "npm-cli.js\" rebuild esbuild ") {
 		t.Errorf("second try: %+v\n%s", task, r.log(task.ID))
 	}
 
@@ -304,6 +410,7 @@ func TestRemove(t *testing.T) {
 
 func TestServices(t *testing.T) {
 	r := newRig(t)
+	alone(t)
 	n8n := r.byName("n8n", "npm")
 	act := func(id, action string) { t.Helper(); r.call("act", map[string]any{"id": id, "action": action}) }
 
@@ -359,7 +466,7 @@ func TestServices(t *testing.T) {
 	}
 
 	// GPU hold: ComfyUI gets --cpu, or the stand-in refuses to run.
-	_ = scan.SaveDrives(r.Sys, scan.WalkDrives(r.ctx, r.Sys, false))
+	_ = scan.SaveDrives(r.Sys, scan.WalkDrives(r.ctx, r.Sys, false, false))
 	r.Eng.Scan(r.ctx, "files")
 	c := r.byName("ComfyUI", "folder")
 	act(c.ID, "start")

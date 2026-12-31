@@ -1,4 +1,5 @@
-# Tests every change and builds the setup. A tag such as v1.2.0 makes a release.
+# Tests every change and builds the downloads for Windows, Linux and Mac. A tag
+# such as v1.2.0 makes a release.
 name: Build
 
 on:
@@ -34,6 +35,8 @@ jobs:
           test -z "$(gofmt -l cmd internal ./*.go)"
           go vet ./...
           GOOS=windows go vet -tags desktop,production ./...
+          GOOS=darwin go vet ./internal/...
+          shellcheck -S warning build/*.sh test/*.sh
       - name: Test
         run: go test ./...
       - name: Use the window
@@ -43,7 +46,7 @@ jobs:
           /tmp/devserver -root "$(mktemp -d)" -pace 0.3 &
           NODE_PATH=$(npm root -g) node frontend/test/window.mjs
 
-  build:
+  windows-files:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -63,23 +66,20 @@ jobs:
           go install github.com/tc-hib/go-winres@v0.3.3
           cd frontend && npm ci
       - name: Build
-        run: |
-          version=${GITHUB_REF_NAME#v}
-          [[ $GITHUB_REF_TYPE == tag ]] || version=0.0.$GITHUB_RUN_NUMBER
-          build/build.sh "$version" out
+        run: build/build.sh "$(build/version.sh)" out
       - uses: actions/upload-artifact@v7
         with:
-          name: Ximium-setup
+          name: files-windows
           path: out/Ximium-setup.exe
 
   windows:
-    needs: build
+    needs: windows-files
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: Ximium-setup
+          name: files-windows
       - name: Install, look, remove
         run: |
           function Run($file, $more) {
@@ -99,9 +99,162 @@ jobs:
           foreach ($i in 1..40) { if (-not (Test-Path $dir)) { break }; Start-Sleep -Milliseconds 500 }
           if (Test-Path $dir) { throw "The uninstaller left something in $dir" }
 
+  linux-files:
+    strategy:
+      fail-fast: false
+      matrix:
+        include: # the oldest system that has what Ximium needs, so that it also runs on newer ones
+          - { os: ubuntu-22.04, cpu: x64 }
+          - { os: ubuntu-22.04-arm, cpu: arm64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Get the tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq libgtk-3-dev libwebkit2gtk-4.1-dev
+          cd frontend && npm ci
+      - name: Build
+        run: |
+          build/linux.sh "$(build/version.sh)" out
+          go vet -tags desktop,production,webkit2_41 .
+      - uses: actions/upload-artifact@v7
+        with:
+          name: files-linux-${{ matrix.cpu }}
+          path: out/Ximium-linux-*
+
+  linux:
+    needs: linux-files
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Ubuntu 22.04, os: ubuntu-22.04, cpu: x64 }
+          - { name: Ubuntu 26.04, os: ubuntu-26.04, cpu: x64 }
+          - { name: Ubuntu 26.04 on ARM, os: ubuntu-26.04-arm, cpu: arm64 }
+          - { name: Debian 12, os: ubuntu-latest, cpu: x64, image: 'debian:12' }
+          - { name: Fedora, os: ubuntu-latest, cpu: x64, image: 'fedora:latest' }
+          - { name: openSUSE, os: ubuntu-latest, cpu: x64, image: 'opensuse/tumbleweed:latest' }
+          - { name: Arch Linux, os: ubuntu-latest, cpu: x64, image: 'archlinux:latest' }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.image }}
+    timeout-minutes: 15
+    steps:
+      - name: Get a screen
+        run: |
+          if command -v sudo > /dev/null; then as=sudo; else as=; fi
+          if command -v apt-get > /dev/null; then
+            $as apt-get update -q && $as env DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends xvfb openbox xdotool imagemagick dbus procps ca-certificates curl
+          elif command -v dnf > /dev/null; then
+            dnf install -yq xorg-x11-server-Xvfb openbox xdotool ImageMagick dbus-daemon procps-ng gawk
+          elif command -v zypper > /dev/null; then
+            zypper -nq install tar gzip xorg-x11-server-Xvfb openbox xdotool ImageMagick dbus-1-daemon procps gawk
+          else
+            pacman -Syu --noconfirm --quiet gtk3 webkit2gtk-4.1 xorg-server-xvfb openbox xdotool imagemagick dbus procps-ng
+          fi
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: files-linux-${{ matrix.cpu }}
+          path: files
+      - name: Install
+        run: |
+          (cd files && sha256sum -- * > SHA256SUMS)
+          XIMIUM_FROM=$PWD/files sh build/install.sh
+      - name: Look
+        run: |
+          xim=$(command -v ximium || echo ~/.local/bin/ximium)
+          "$xim" --selftest result.txt || bad=1; cat result.txt
+          bash test/window-linux.sh "$xim" window
+          exit ${bad:-0}
+      - name: Remove
+        run: |
+          if command -v apt-get > /dev/null; then $(command -v sudo) apt-get remove -yq ximium
+          elif command -v dnf > /dev/null; then dnf remove -yq ximium
+          elif command -v zypper > /dev/null; then zypper -nq remove ximium; else exit 0; fi
+          if command -v ximium; then exit 1; fi
+
+  mac-files:
+    runs-on: macos-26-intel # GitHub has more of these than of the new ones
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Build
+        run: |
+          (cd frontend && npm ci)
+          build/mac.sh "$(build/version.sh)" out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: files-mac
+          path: out/Ximium-mac.dmg
+      - name: Test
+        run: |
+          go vet -tags desktop,production ./...
+          go test ./...
+
+  mac:
+    needs: mac-files
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macOS 15 on Intel, os: macos-15-intel }
+          - { name: macOS 26 on Intel, os: macos-26-intel }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps: &look
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: files-mac
+          path: files
+      - name: Install
+        run: |
+          (cd files && shasum -a 256 -- * > SHA256SUMS)
+          XIMIUM_FROM=$PWD/files XIMIUM_QUIET=1 sh build/install.sh
+      - name: Look
+        run: |
+          /Applications/Ximium.app/Contents/MacOS/Ximium --selftest result.txt || bad=1; cat result.txt
+          bash test/window-mac.sh /Applications/Ximium.app window
+          exit ${bad:-0}
+
+  # GitHub often has none of these free, so a release does without them.
+  mac-arm:
+    if: github.ref_type != 'tag'
+    needs: mac-files
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macOS 26, os: macos-26 }
+          - { name: macOS 27, os: xcode-27 }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps: *look
+
   release:
     if: github.ref_type == 'tag'
-    needs: [test, windows]
+    needs: [test, windows, linux, mac]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -110,7 +263,9 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
-          name: Ximium-setup
+          pattern: files-*
+          path: files
+          merge-multiple: true
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -118,5 +273,6 @@ jobs:
           version=${GITHUB_REF_NAME#v}
           awk -v v="## $version" '$0 == v {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
           test -s notes.md
-          printf '\nSHA-256 of the setup: `%s`\n' "$(sha256sum Ximium-setup.exe | cut -d' ' -f1)" >> notes.md
-          gh release create "$GITHUB_REF_NAME" Ximium-setup.exe --title "Ximium $version" --notes-file notes.md
+          cp build/install.sh files/
+          (cd files && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
+          gh release create "$GITHUB_REF_NAME" files/* --title "Ximium $version" --notes-file notes.md

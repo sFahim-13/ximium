@@ -3,6 +3,7 @@ package proc
 import (
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -85,7 +86,7 @@ func TestStartFindStop(t *testing.T) {
 	if !found {
 		t.Errorf("port not found: %v", Listeners())
 	}
-	if err := Interrupt(pid); err != nil {
+	if err := Ask(pid); err != nil {
 		t.Fatal(err)
 	}
 	wait("a tidy stop", func() bool { return strings.Contains(read(), "closing tidily") })
@@ -102,13 +103,11 @@ func TestStartFindStop(t *testing.T) {
 	for _, p := range tree[len(tree)-1:] {
 		wrong := p
 		wrong.Start -= 5000
-		if runtime.GOOS == "windows" {
-			if err := Kill(wrong); err != nil {
-				t.Error(err)
-			}
-			if ps, _ := tab.List(); len(Tree(ps, pid)) == 0 {
-				t.Fatal("killed a program that had only reused the number")
-			}
+		if err := Kill(wrong); err != nil {
+			t.Error(err)
+		}
+		if ps, _ := tab.List(); len(Tree(ps, pid)) == 0 {
+			t.Fatal("killed a program that had only reused the number")
 		}
 		if err := Kill(p); err != nil {
 			t.Fatal(err)
@@ -128,4 +127,38 @@ func itoa(n int) string {
 		return string(rune('0' + n))
 	}
 	return itoa(n/10) + string(rune('0'+n%10))
+}
+
+// A launcher turns into the program it launches and keeps its number.
+func TestLauncher(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("programs do not do that on Windows")
+	}
+	c := exec.Command("/bin/sh", "-c", "sleep 0.4; exec sleep 20")
+	if err := c.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Process.Kill(); _ = c.Wait() }()
+	var table Table
+	args := func() string {
+		ps, err := table.List()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range ps {
+			if p.PID == c.Process.Pid {
+				return strings.Join(p.Args, " ")
+			}
+		}
+		return ""
+	}
+	time.Sleep(100 * time.Millisecond)
+	if got := args(); !strings.Contains(got, "exec") {
+		t.Fatalf("at first: %q", got)
+	}
+	for end := time.Now().Add(3 * time.Second); args() != "sleep 20"; time.Sleep(100 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("it is still taken for %q", args())
+		}
+	}
 }

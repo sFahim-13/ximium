@@ -2,10 +2,11 @@
 import { call } from './api'
 import { plural, size } from './format'
 import {
-  ask, byId, copiesOf, edge, facts, factOf, found, go, live, pick, putTask, rescan, reveal, type Row, save, sentence, setQuery, settings, settingsOpen, shelf,
+  ask, byId, copiesOf, edge, facts, factOf, found, go, live, newName, pick, putTask, rescan, reveal, type Row, save, sentence, setQuery, settings, settingsOpen, shelf,
   sourceName, stateOf, taskFor, taskForTool, tell, updateItems, updateOf, view,
 } from './store'
-import type { Hit, Item, Model, Other, Plan, Task, Tool, Via } from './types'
+import { bin, here, onMac, onWindows, pc, System } from './system'
+import type { Goes, Hit, Item, Method, Model, Other, Plan, Task, Tool, Via } from './types'
 
 export interface Action {
   id: string
@@ -33,43 +34,72 @@ async function act(id: string, name: string, action: string, args: object = {}) 
   }
 }
 
-const gone: Record<string, string> = {
-  windows: 'Its own uninstaller does the work and may ask questions. Files it saved elsewhere usually stay.',
-  'python.org': 'Its own uninstaller does the work. Tools installed into this Python stop working.',
-  store: 'Windows removes the app together with its data.',
-  extension: 'The editor removes it. Open windows may need a restart to notice.',
-  ollama: 'It can be downloaded again later.',
-  lmstudio: 'Its files go to the Recycle Bin. Empty the bin to get the space back.',
-  huggingface: 'Its folder goes to the Recycle Bin. Empty the bin to get the space back.',
-  file: 'It goes to the Recycle Bin. Empty the bin to get the space back.',
-  venv: 'The folder goes to the Recycle Bin. The project around it stays.',
-  container: 'The container is stopped and removed. Data in its volumes stays.',
-  image: 'Docker downloads it again when something needs it.',
+const space = () => (onWindows() ? 'Empty the bin to get the space back.' : 'Empty the Trash to get the space back.')
+const gone: Record<string, () => string> = {
+  windows: () => 'Its own uninstaller does the work and may ask questions. Files it saved elsewhere usually stay.',
+  'python.org': () => 'Its own uninstaller does the work. Tools installed into this Python stop working.',
+  'uv-python': () => 'What pip has put into it goes too. uv can download it again at any time.',
+  store: () => 'Windows removes the app together with its data.',
+  extension: () => 'The editor removes it. Open windows may need a restart to notice.',
+  ollama: () => 'It can be downloaded again later.',
+  lmstudio: () => `Its files go to the ${bin()}. ${space()}`,
+  huggingface: () => `Its folder goes to the ${bin()}. ${space()}`,
+  file: () => `It goes to the ${bin()}. ${space()}`,
+  venv: () => `The folder goes to the ${bin()}. The project around it stays.`,
+  container: () => 'The container is stopped and removed. Data in its volumes stays.',
+  image: () => 'Docker downloads it again when something needs it.',
+  app: () => 'It goes to the Trash. Its settings and the data it saved stay.',
+  appstore: () => 'It goes to the Trash. The App Store can bring it back at any time.',
+  appimage: () => 'The file goes to the Trash. Its settings and the data it saved stay.',
+  snap: () => 'Snap keeps a copy of its data for about a month.',
 }
+/** Packages of the distribution: others may need them, and it updates them itself. */
+const fromSystem = (i: Item) => i.source === 'apt' || i.source === 'rpm' || i.source === 'pacman'
 
 async function remove(i: Item) {
   const del = i.can?.includes('delete')
   const lines: string[] = []
+  let list: string[] | undefined
+  if (fromSystem(i) || i.source === 'uv-python') {
+    try {
+      const g = await call<Goes>('goes', { id: i.id })
+      if (g.stop) return tell({ kind: 'error', title: `${i.name} was not removed`, text: g.stop, item: i.id })
+      if (g.also.length) {
+        lines.push(`${plural(g.also.length, 'more package needs', 'more packages need')} it and ${g.also.length > 1 ? 'go' : 'goes'} too.`)
+        list = g.also.length > 12 ? [...g.also.slice(0, 11), `and ${g.also.length - 11} others`] : g.also
+      }
+    } catch (e) {
+      return say(`${i.name} was not removed`)(e as Error)
+    }
+  }
   if (stateOf(i.id)) lines.push('It is running and will be stopped first.')
   if (i.source === 'pip') lines.push(`pip removes it from ${factOf(i, 'Installed in') || 'its Python'}. Other packages there may need it.`)
-  else lines.push(gone[i.source] ?? 'Its settings and the data it saved stay on this PC.')
+  else lines.push(gone[i.source]?.() ?? `Its settings and the data it saved stay on this ${pc()}.`)
+  if (fromSystem(i) || i.source === 'snap') lines.push('The system asks for your password.')
   const twins = copiesOf(i.id).length
-  if (twins) lines.push(`${plural(twins, 'other copy', 'other copies')} of this model ${twins > 1 ? 'stay' : 'stays'} on the PC.`)
+  if (twins) lines.push(`${plural(twins, 'other copy', 'other copies')} of this model ${twins > 1 ? 'stay' : 'stays'} on the ${pc()}.`)
   if (del && i.size) lines.push(`Size: ${size(i.size)}.`)
-  if (await ask({ title: `${del ? 'Delete' : 'Uninstall'} ${i.name}?`, text: lines.join(' '), ok: del ? 'Delete' : 'Uninstall', danger: true })) act(i.id, i.name, del ? 'delete' : 'uninstall')
+  if (await ask({ title: `${del ? 'Delete' : 'Uninstall'} ${i.name}?`, text: lines.join(' '), list, ok: del ? 'Delete' : 'Uninstall', danger: true })) act(i.id, i.name, del ? 'delete' : 'uninstall')
 }
 
 export async function update(i: Item) {
-  if (stateOf(i.id) && !(await ask({ title: `Update ${i.name}?`, text: 'It is running. It stops for the update' + (i.can?.includes('start') ? ' and starts again afterwards.' : ', and you can open it again afterwards.'), ok: 'Update' }))) return
+  const text = fromSystem(i) ? (i.can?.includes('start') ? 'It is running. The system restarts it with the new version.' : 'It is running. The new version is there the next time you open it.')
+    : 'It is running. It stops for the update' + (i.can?.includes('start') ? ' and starts again afterwards.' : ', and you can open it again afterwards.')
+  if (stateOf(i.id) && !(await ask({ title: `Update ${i.name}?`, text, ok: 'Update' }))) return
   act(i.id, i.name, 'update')
 }
 
 export async function updateAll() {
   const list = updateItems.value.filter((i) => i.source !== 'pip' && !taskFor(i.id))
   if (!list.length) return
-  const on = list.filter((i) => stateOf(i.id))
+  const [system, rest] = [list.filter(fromSystem), list.filter((i) => !fromSystem(i))]
+  const on = rest.filter((i) => stateOf(i.id))
   const text = 'They are updated one after another.' + (on.length ? ` ${on.map((i) => i.name).join(', ')} ${on.length === 1 ? 'is' : 'are'} running and will stop for the update.` : '')
-  if (await ask({ title: `Update ${plural(list.length, 'item')}?`, text, ok: 'Update all' })) for (const i of list) await act(i.id, i.name, 'update')
+    + (system.length ? ` The system asks for your password once, for ${system.length > 1 ? `its ${system.length} packages` : system[0].name}.` : '')
+  if (!(await ask({ title: `Update ${plural(list.length, 'item')}?`, text, ok: 'Update all' }))) return
+  if (system.length > 1) await begin(call<Task>('update.system', { ids: system.map((i) => i.id) }), 'The system packages were not updated')
+  else rest.unshift(...system)
+  for (const i of rest) await act(i.id, i.name, 'update')
 }
 
 async function stop(id: string, name: string, mine?: boolean) {
@@ -116,7 +146,7 @@ export function actionsFor(i: Item): Action[] {
   const u = updateOf(i.id)
   const busy = taskFor(i.id)
   if (can('update') && !busy) {
-    if (u) add('update', /^\d/.test(u.latest) ? `Update to ${u.latest}` : 'Update', () => update(i))
+    if (u) add('update', newName(i, u) ? `Update to ${u.latest}` : 'Update', () => update(i))
     else if (i.source === 'standalone' || i.source === 'scoop' || i.source === 'dotnet') add('update', 'Look for an update', () => update(i))
   }
   if (i.tool === 'n8n' && can('start')) add('backup', 'Back up workflows')
@@ -197,8 +227,12 @@ async function installAsk(t: Tool) {
 export function viaText(t: Tool): string {
   const m = t.install?.[0]
   if (!m) return ''
-  const how = { winget: 'Installed with winget', npm: 'Installed with npm', uv: 'Installed with uv', docker: 'Runs in Docker' }[m.via]
-  return how + (m.disk ? `, about ${size(m.disk * 1024 * 1024)} on disk.` : '.')
+  const how: Record<Method['via'], string> = {
+    winget: 'Installed with winget', npm: 'Installed with npm', uv: 'Installed with uv', docker: 'Runs in Docker', cask: 'Downloaded from its makers', github: 'Downloaded from GitHub',
+    node: 'Downloaded from nodejs.org', python: 'Installed with uv', vscode: 'Downloaded from Microsoft', system: `Installed from the packages of ${here.distro || 'your system'}`,
+    brew: 'Installed with Homebrew', clt: 'Comes with Apple’s Command Line Tools', script: 'Its own installer opens in a terminal',
+  }
+  return how[m.via] + (m.disk ? `, about ${size(m.disk * 1024 * 1024)} on disk.` : '.')
 }
 
 export const installHit = (h: Hit) => begin(call<Task>('install.package', { via: h.via, name: h.name }), h.title + ' was not installed')
@@ -230,10 +264,10 @@ export const hasOllama = () => [...byId.value.values()].some((i) => i.tool === '
 export async function pull(name: string, bytes = 0) {
   if (!hasOllama()) {
     const t = facts.tools.find((x) => x.id === 'ollama')
-    if (t && (await ask({ title: 'Install Ollama first?', text: 'It downloads and runs these models. Ximium keeps it away from the graphics card while GPU hold is on.', ok: 'Install Ollama' }))) install(t)
+    if (t && (await ask({ title: 'Install Ollama first?', text: 'It downloads and runs these models.' + (onMac() ? '' : ' Ximium keeps it away from the graphics card while GPU hold is on.'), ok: 'Install Ollama' }))) install(t)
     return
   }
-  if (bytes && fitOf(bytes) === 'no' && !(await ask({ title: `Download ${name}?`, text: `It needs about ${size(bytes * 1.1)} of memory, which is more than this PC can give it. It may not run at all.`, ok: 'Download anyway' }))) return
+  if (bytes && fitOf(bytes) === 'no' && !(await ask({ title: `Download ${name}?`, text: `It needs about ${size(bytes * 1.1)} of memory, which is more than this ${pc()} can give it. It may not run at all.`, ok: 'Download anyway' }))) return
   begin(call<Task>('pull', { name }), name + ' was not downloaded')
 }
 
@@ -242,6 +276,8 @@ export const runFix = (t: Task) => t.fix && begin(call<Task>(t.fix.method, t.fix
 /** Repeats a task that did not work out. */
 export function again(t: Task): (() => void) | undefined {
   const tool = facts.tools.find((x) => x.id === t.tool)
+  const ids = t.items?.filter((id) => byId.value.has(id))
+  if (ids?.length) return () => begin(call<Task>('update.system', { ids }), t.title + ' were not updated')
   const item = t.item ? byId.value.get(t.item) : undefined
   if (t.kind === 'install' && tool) return () => install(tool)
   if (t.kind === 'pull') return () => pull(t.title)
@@ -267,7 +303,7 @@ export async function copy(text: string, what: string) {
     await navigator.clipboard.writeText(text)
     tell({ kind: 'ok', title: what + ' copied' })
   } catch {
-    tell({ kind: 'error', title: 'Nothing was copied', text: 'Windows did not allow it' })
+    tell({ kind: 'error', title: 'Nothing was copied', text: System() + ' did not allow it' })
   }
 }
 

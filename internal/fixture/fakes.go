@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -32,6 +33,9 @@ func Act() {
 		"node.exe": fakeNode, "winget.exe": fakeWinget, "uv.exe": fakeUV, "python.exe": fakePython, "ollama.exe": fakeOllama,
 		"unins000.exe": fakeUninstaller, "aider.exe": fakeCLI, "claude.exe": fakeCLI, "docker.exe": fakeCLI, "ollama app.exe": fakeTray,
 	}[name]
+	if f == nil && filepath.IsAbs(os.Args[0]) {
+		f = unixFake(filepath.Base(os.Args[0]))
+	}
 	if f != nil {
 		os.Exit(f(os.Args[1:]))
 	}
@@ -49,7 +53,7 @@ func Arm(root string) error {
 			return err
 		}
 		_ = os.Remove(p)
-		if os.Link(self, p) == nil {
+		if place(self, p) == nil {
 			return nil
 		}
 		in, err := os.Open(self)
@@ -66,6 +70,15 @@ func Arm(root string) error {
 			return err
 		}
 		return out.Close()
+	}
+	if kind := Kind(root); kind != "windows" {
+		d := newDisk(root)
+		for _, p := range unixPrograms(kind) {
+			if err := link(strings.TrimPrefix(d.path(p), root+"/")); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
 	for _, p := range []string{
 		"Program Files/nodejs/node.exe", local + "Microsoft/WindowsApps/winget.exe", home + ".local/bin/uv.exe", home + ".local/bin/claude.exe",
@@ -213,15 +226,20 @@ func fakeNpm(args []string) int {
 			break
 		}
 	}
-	prefix := after(args, "--prefix")
-	if prefix == "" {
-		prefix = in("Users", "dev", "AppData", "Roaming", "npm")
-	}
+	prefix, modules := npmHome(args)
 	if i := strings.LastIndexByte(name, '@'); i > 0 {
 		name = name[:i]
 	}
-	dir := filepath.Join(prefix, "node_modules", filepath.FromSlash(name))
+	dir := filepath.Join(modules, filepath.FromSlash(name))
 	switch args[0] {
+	case "rebuild":
+		pace(400)
+		if slices.Contains(args, "needs-a-compiler") {
+			fmt.Fprintln(os.Stderr, "npm error gyp ERR! stack Error: not found: make")
+			return 1
+		}
+		fmt.Println("rebuilt dependencies successfully")
+		return 0
 	case "install":
 		if strings.HasPrefix(name, "missing") {
 			fmt.Fprintf(os.Stderr, "npm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/%s - Not found\n", name)
@@ -231,7 +249,7 @@ func fakeNpm(args []string) int {
 			fmt.Fprintf(os.Stderr, "npm http fetch GET 200 https://registry.npmjs.org/dep-%d 41ms (cache miss)\n", i)
 			pace(45)
 		}
-		if name == "vercel" && !strings.Contains(after(args, "--allow-scripts"), "esbuild") {
+		if name == "vercel" && !slices.Contains(args, "--ignore-scripts") {
 			fmt.Fprintf(os.Stderr, "npm warn install-scripts 1 package had install scripts blocked:\nnpm warn install-scripts   esbuild@0.28.2 (postinstall: node install.js)\n")
 		}
 		var old map[string]any
@@ -247,7 +265,11 @@ func fakeNpm(args []string) int {
 		_ = os.MkdirAll(filepath.Join(dir, "bin"), 0o755)
 		b, _ = json.Marshal(p)
 		_ = os.WriteFile(filepath.Join(dir, "package.json"), b, 0o644)
-		_ = os.WriteFile(filepath.Join(dir, "bin", bin+".js"), []byte("//"), 0o644)
+		_ = os.WriteFile(filepath.Join(dir, "bin", bin+".js"), []byte("//"), 0o755)
+		if filepath.Base(filepath.Dir(modules)) == "lib" {
+			_ = os.MkdirAll(filepath.Join(prefix, "bin"), 0o755)
+			_ = os.Symlink("../lib/node_modules/"+name+"/bin/"+bin+".js", filepath.Join(prefix, "bin", bin))
+		}
 		say("added 61 packages in 4s")
 	case "uninstall":
 		pace(1200)
@@ -314,10 +336,31 @@ func fakeWinget(args []string) int {
 				r[key]["DisplayVersion"] = "3.0.24"
 			}
 		})
+		if id == "OpenAI.Codex" { // only unpacked, so winget takes it away again itself
+			code := id + "_Microsoft.Winget.Source_8wekyb3d8bbwe"
+			editReg(func(r map[string]map[string]any) {
+				v := r[`HKCU\`+unins+id]
+				delete(r, `HKCU\`+unins+id)
+				v["UninstallString"] = "winget uninstall --product-code " + code
+				r[`HKCU\`+unins+code] = v
+			})
+			return 0
+		}
 		self, _ := os.Executable()
 		_ = os.MkdirAll(in(n[2]), 0o755)
 		_ = os.Link(self, in(n[2], "unins000.exe"))
 		say("Successfully installed")
+	case "uninstall":
+		if !slices.Contains(args, "--accept-source-agreements") || !slices.Contains(args, "--disable-interactivity") {
+			say("Do you agree to all the source agreements terms?")
+			pace(1e6) // for as long as nobody answers
+		}
+		if !slices.Contains(args, "--force") {
+			say("Unable to remove Portable package as it has been modified")
+			return 87
+		}
+		code := after(args, "--product-code")
+		editReg(func(r map[string]map[string]any) { delete(r, `HKCU\`+unins+code) })
 	case "search":
 		pace(800)
 		q := strings.ToLower(after(args, "--query"))
@@ -346,11 +389,26 @@ func fakeUninstaller([]string) int {
 }
 
 func fakeUV(args []string) int {
+	if len(args) > 2 && args[0] == "python" && Kind(rootDir()) != "windows" {
+		p := home + ".local/share/uv/python/cpython-" + args[2] + ".11-linux-x86_64-gnu"
+		if args[1] == "uninstall" {
+			old, _ := filepath.Glob(filepath.Join(homeDir(), ".local/share/uv/python/"+args[2]))
+			for _, o := range old {
+				_ = os.RemoveAll(o)
+			}
+			return 0
+		}
+		newDisk(rootDir()).run(p + "/bin/python" + args[2])
+		say("Installed Python %s.11", args[2])
+	}
 	if len(args) < 3 || args[0] != "tool" {
 		return 0
 	}
 	name := args[2]
 	dir := in("Users", "dev", "AppData", "Roaming", "uv", "tools", name)
+	if Kind(rootDir()) != "windows" {
+		dir = filepath.Join(homeDir(), ".local", "share", "uv", "tools", name)
+	}
 	site := filepath.Join(dir, "Lib", "site-packages")
 	switch args[1] {
 	case "install", "upgrade":
@@ -365,7 +423,12 @@ func fakeUV(args []string) int {
 		say("Prepared 212 packages in 21.40s")
 		pace(600)
 		_ = os.RemoveAll(site)
-		d := &disk{root: rootDir(), reg: map[string]map[string]any{}}
+		if Kind(rootDir()) != "windows" {
+			newDisk(rootDir()).uvTool(name, name, "99.0.0", "Freshly installed "+name, 420)
+			say("Installed 1 executable: %s", name)
+			return 0
+		}
+		d := newDisk(rootDir())
 		rel := roam + "uv/tools/" + name + "/"
 		d.text(rel+"uv-receipt.toml", "[tool]\n")
 		d.text(rel+"pyvenv.cfg", "version_info = 3.12.12\n")
@@ -387,6 +450,9 @@ func fakeUV(args []string) int {
 func fakePython(args []string) int {
 	if len(args) > 1 && args[0] == "-m" && args[1] == "pip" {
 		site := filepath.Join(filepath.Dir(os.Args[0]), "Lib", "site-packages")
+		if Kind(rootDir()) != "windows" {
+			site = filepath.Join(homeDir(), ".local", "lib", "python3.13", "site-packages")
+		}
 		name := args[len(args)-1]
 		old, _ := filepath.Glob(filepath.Join(site, strings.ReplaceAll(name, "-", "_")+"-*.dist-info"))
 		if len(old) == 0 {
@@ -437,7 +503,7 @@ func fakeOllama(args []string) int {
 	if host == "" {
 		host = "127.0.0.1:11434"
 	}
-	models := in("Users", "dev", ".ollama", "models")
+	models := filepath.Join(homeDir(), ".ollama", "models")
 	man := filepath.Join(models, "manifests", "registry.ollama.ai", "library")
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/version", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, `{"version":"0.14.2"}`) })
@@ -509,7 +575,8 @@ func fakeOllama(args []string) int {
 		if !ok {
 			tag = "latest"
 		}
-		d := &disk{root: rootDir(), reg: map[string]map[string]any{}, n: int(time.Now().UnixNano() % 1e6)}
+		d := newDisk(rootDir())
+		d.n = int(time.Now().UnixNano() % 1e6)
 		d.ollama(name+":"+tag, "qwen35", "4.2B", "Q4_K_M", total, 262144)
 		now := time.Now()
 		_ = os.Chtimes(filepath.Join(man, name, tag), now, now)

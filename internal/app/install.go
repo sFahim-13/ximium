@@ -50,13 +50,23 @@ type Plan struct {
 }
 
 func (a *App) plan(t *catalog.Tool) Plan {
-	if len(t.Install) == 0 {
+	p := a.planFor(t)
+	for i := range p.Steps {
+		p.Steps[i] = a.words(p.Steps[i])
+	}
+	p.Stop = a.words(p.Stop)
+	return p
+}
+
+func (a *App) planFor(t *catalog.Tool) Plan {
+	ways := t.Ways(a.Sys.OS)
+	if len(ways) == 0 {
 		return Plan{Stop: t.Name + " has to be installed from its own site"}
 	}
 	a.Sys.RefreshEnv()
-	m := t.Install[0]
+	m := ways[0]
 	var p Plan
-	noWinget := a.winget() == ""
+	noWinget := !a.Sys.Unix() && a.winget() == ""
 	need := func(what string) {
 		p.Steps = append(p.Steps, "Install "+what)
 		p.Ask = true
@@ -85,13 +95,18 @@ func (a *App) plan(t *catalog.Tool) Plan {
 			need("uv, which keeps " + t.Name + " and its Python apart from the rest of the PC")
 		}
 	case "docker":
-		if !docker.Up(a.ctx) {
-			if a.dockerDesktop() == "" {
-				need("Docker Desktop. It is large, asks for administrator rights and usually needs a restart")
-			} else {
-				p.Steps = append(p.Steps, "Start Docker Desktop")
-			}
+		switch {
+		case docker.Up(a.ctx) || a.Sys.On("linux"):
+		case a.dockerDesktop() != "":
+			p.Steps = append(p.Steps, "Start Docker Desktop")
+		case a.Sys.On("darwin"):
+			need("Docker Desktop. It is large, and asks for your password when it opens for the first time")
+		default:
+			need("Docker Desktop. It is large, asks for administrator rights and usually needs a restart")
 		}
+	}
+	if a.Sys.Unix() {
+		a.unixPlan(t, m, &p)
 	}
 	p.Steps = append(p.Steps, "Install "+t.Name)
 	return p
@@ -103,8 +118,8 @@ const needWinget = `This needs winget, which comes with "App Installer" from the
 func (a *App) managedNode(node string) string {
 	real := sys.Real(node)
 	for _, p := range []string{strings.ToLower(node), strings.ToLower(real)} {
-		for _, n := range []string{"nvm", "fnm", "volta", "scoop"} {
-			if strings.Contains(p, string(filepath.Separator)+n+string(filepath.Separator)) || strings.Contains(p, n+"4w") {
+		for _, n := range []string{"nvm", "fnm", "volta", "scoop", "asdf", "mise"} {
+			if sep := string(filepath.Separator); strings.Contains(p, sep+n+sep) || strings.Contains(p, sep+"."+n+sep) || strings.Contains(p, n+"4w") {
 				return n
 			}
 		}
@@ -134,18 +149,25 @@ func (a *App) uv() string {
 		return p
 	}
 	for _, d := range []string{filepath.Join(a.Sys.Home, ".local", "bin"), filepath.Join(a.Sys.Home, ".cargo", "bin"), filepath.Join(a.Sys.Local, "Microsoft", "WinGet", "Links")} {
-		if p := filepath.Join(d, "uv.exe"); sys.Exists(p) {
+		if p := filepath.Join(d, a.Sys.Exe("uv")); sys.Exists(p) {
 			return p
 		}
 	}
 	return ""
 }
 
+// dockerDesktop finds the app: a program on Windows, a bundle on a Mac.
 func (a *App) dockerDesktop() string {
 	for _, it := range a.Eng.Items() {
-		if it.Tool == "docker" && it.X["exe"] != "" {
-			return it.X["exe"]
+		if it.Tool == "docker" && (it.X["exe"] != "" || it.X["app"] != "") {
+			return firstOf(it.X["app"], it.X["exe"])
 		}
+	}
+	if a.Sys.Unix() {
+		if p := a.Sys.At("/Applications/Docker.app"); a.Sys.On("darwin") && sys.Exists(p) {
+			return p
+		}
+		return ""
 	}
 	if p := filepath.Join(a.Sys.ProgramFiles, "Docker", "Docker", "Docker Desktop.exe"); sys.Exists(p) {
 		return p
@@ -155,10 +177,11 @@ func (a *App) dockerDesktop() string {
 
 // install queues a tool from the catalogue.
 func (a *App) install(t *catalog.Tool) (tasks.Task, error) {
-	if len(t.Install) == 0 {
+	ways := t.Ways(a.Sys.OS)
+	if len(ways) == 0 {
 		return tasks.Task{}, errors.New(t.Name + " has to be installed from its own site")
 	}
-	m := t.Install[0]
+	m := ways[0]
 	return a.Tasks.Add(tasks.Spec{Kind: "install", Title: t.Name, Tool: t.ID, Lane: "install", Run: func(ctx context.Context, r *tasks.Run) error {
 		a.Sys.RefreshEnv()
 		var err error
@@ -174,16 +197,18 @@ func (a *App) install(t *catalog.Tool) (tasks.Task, error) {
 		case "uv":
 			if err = a.needUV(ctx, r); err == nil {
 				r.Step("Installing %s", t.Name)
-				args := []string{"tool", "install", m.Pkg}
-				if m.Python != "" {
-					args = append(args, "--python", m.Python)
+				// A broken install may be in the way, which uv clears out.
+				site := a.Sys.PySite(filepath.Join(scan.UVTools(a.Sys), m.Pkg))
+				var back func(string)
+				if back, err = a.keep(r, t.ID, site); err == nil {
+					err = a.uvInstall(ctx, r, m)
+					back(site)
 				}
-				err = a.uvRun(ctx, r, args...)
 			}
 		case "docker":
 			err = a.dockerInstall(ctx, r, t, m)
 		default:
-			err = errors.New("Ximium cannot install this")
+			err = a.unixInstall(ctx, r, t, m)
 		}
 		a.Sys.RefreshEnv()
 		a.Eng.Scan(a.ctx)
@@ -241,7 +266,10 @@ func (a *App) installPackage(via, name string) (tasks.Task, error) {
 	case "ollama":
 		return a.pull(name)
 	default:
-		return tasks.Task{}, errors.New("Ximium cannot install this")
+		var err error
+		if run, err = a.unixPackage(via, name); err != nil {
+			return tasks.Task{}, err
+		}
 	}
 	return a.Tasks.Add(tasks.Spec{Kind: "install", Title: name, Lane: "install", Run: func(ctx context.Context, r *tasks.Run) error {
 		a.Sys.RefreshEnv()
@@ -251,7 +279,7 @@ func (a *App) installPackage(via, name string) (tasks.Task, error) {
 		a.wake()
 		if err == nil && via != "winget" { // winget does not say what it is called in the list
 			for _, it := range a.Eng.Items() {
-				if it.Source == via && it.X["pkg"] == name {
+				if (it.Source == via || via == "system" && distroSource[it.Source]) && it.X["pkg"] == name {
 					r.Item(it.ID)
 				}
 			}
@@ -292,7 +320,13 @@ func (a *App) needNode(ctx context.Context, r *tasks.Run, want string) error {
 	} else {
 		r.Step("Installing Node.js")
 	}
-	if err := a.wingetRun(ctx, r, "Node.js", "install", "--id", "OpenJS.NodeJS.LTS", "-e", "--source", "winget", "--accept-package-agreements", "--accept-source-agreements", "--silent", "--disable-interactivity"); err != nil {
+	get := func() error {
+		if a.Sys.Unix() {
+			return a.newNode(ctx, r, want)
+		}
+		return a.wingetRun(ctx, r, "Node.js", "install", "--id", "OpenJS.NodeJS.LTS", "-e", "--source", "winget", "--accept-package-agreements", "--accept-source-agreements", "--silent", "--disable-interactivity")
+	}
+	if err := get(); err != nil {
 		return fmt.Errorf("Node.js could not be installed: %w", err)
 	}
 	a.Sys.RefreshEnv()
@@ -310,7 +344,13 @@ func (a *App) needUV(ctx context.Context, r *tasks.Run) error {
 		return nil
 	}
 	r.Step("Installing uv")
-	if err := a.wingetRun(ctx, r, "uv", "install", "--id", "astral-sh.uv", "-e", "--source", "winget", "--accept-package-agreements", "--accept-source-agreements", "--silent", "--disable-interactivity"); err != nil {
+	get := func() error {
+		if a.Sys.Unix() {
+			return a.newUV(ctx, r)
+		}
+		return a.wingetRun(ctx, r, "uv", "install", "--id", "astral-sh.uv", "-e", "--source", "winget", "--accept-package-agreements", "--accept-source-agreements", "--silent", "--disable-interactivity")
+	}
+	if err := get(); err != nil {
 		return fmt.Errorf("uv could not be installed: %w", err)
 	}
 	a.Sys.RefreshEnv()
@@ -377,8 +417,18 @@ func (a *App) npm() (node, cli, version string, err error) {
 	if node == "" {
 		return "", "", "", errors.New("Node.js is not installed")
 	}
-	for _, d := range []string{scan.NpmPrefix(a.Sys), filepath.Dir(node)} {
-		dir := filepath.Join(d, "node_modules", "npm")
+	dirs := []string{filepath.Join(scan.NpmPrefix(a.Sys), "node_modules", "npm"), filepath.Join(filepath.Dir(node), "node_modules", "npm")}
+	if a.Sys.Unix() {
+		// The one that a terminal would run comes first.
+		dirs = nil
+		if p := a.Sys.Which("npm"); p != "" {
+			dirs = append(dirs, filepath.Dir(filepath.Dir(sys.Real(p)))) // .../npm/bin/npm-cli.js
+		}
+		for _, n := range []string{node, sys.Real(node)} {
+			dirs = append(dirs, filepath.Join(scan.GlobalModules(a.Sys, filepath.Dir(filepath.Dir(n))), "npm"))
+		}
+	}
+	for _, dir := range dirs {
 		cli = filepath.Join(dir, "bin", "npm-cli.js")
 		if sys.Exists(cli) {
 			var p struct{ Version string }
@@ -388,10 +438,51 @@ func (a *App) npm() (node, cli, version string, err error) {
 			return node, cli, p.Version, nil
 		}
 	}
+	if a.Sys.Which("npm") == "" && a.Sys.On("linux") {
+		return "", "", "", errors.New("Node.js is here, but npm is not. Your distribution has it as a package of its own, called npm")
+	}
 	return "", "", "", errors.New("Node.js is here, but npm is not. Reinstalling Node.js fixes that")
 }
 
+// npmPlace decides where a global package goes. Where Node.js belongs to the
+// system, that is the person's own folder rather than one that needs a
+// password; a copy that lies there already stays where it is.
+func (a *App) npmPlace(prefix string) (place string, root bool) {
+	if !a.Sys.Unix() {
+		return prefix, false
+	}
+	at := prefix
+	if at == "" {
+		at = scan.NpmPrefix(a.Sys)
+	}
+	dir := scan.GlobalModules(a.Sys, at)
+	for !sys.IsDir(dir) && dir != filepath.Dir(dir) {
+		dir = filepath.Dir(dir)
+	}
+	switch {
+	case sys.Writable(dir):
+		return prefix, false
+	case prefix == "":
+		return filepath.Join(a.Sys.Home, ".local"), false
+	}
+	return prefix, true
+}
+
 var reHeld = regexp.MustCompile(`^npm warn install-scripts\s+((?:@[^/\s]+/)?[^@\s]+)@\S+ \(`)
+
+// optionalOf lists what a package works without.
+func optionalOf(dir string) map[string]bool {
+	var p struct {
+		Optional map[string]string `json:"optionalDependencies"`
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, "package.json"))
+	_ = json.Unmarshal(b, &p)
+	out := map[string]bool{}
+	for n := range p.Optional {
+		out[n] = true
+	}
+	return out
+}
 
 // npmInstall installs the latest version of a global package. prefix is the
 // folder an existing copy lives under.
@@ -400,16 +491,24 @@ func (a *App) npmInstall(ctx context.Context, r *tasks.Run, pkg, prefix string, 
 	if err != nil {
 		return err
 	}
-	args := []string{cli, "install", "--global", pkg + "@latest", "--no-fund", "--no-audit", "--no-progress", "--no-update-notifier", "--loglevel=http"}
-	if prefix != "" {
-		args = append(args, "--prefix", prefix)
+	var steps []string
+	for _, s := range scripts {
+		if name, when, _ := strings.Cut(s, " "); when == "" || ver.Satisfies(a.nodeVersion(node), when) {
+			steps = append(steps, name)
+		}
 	}
-	if len(scripts) > 0 && ver.Compare(v, "11.16.0") >= 0 {
-		args = append(args, "--allow-scripts="+strings.Join(scripts, ","))
+	prefix, root := a.npmPlace(prefix)
+	quiet := []string{"--global", "--no-fund", "--no-audit", "--no-progress", "--no-update-notifier", "--loglevel=http"}
+	if prefix != "" {
+		quiet = append(quiet, "--prefix", prefix)
+	}
+	args := append([]string{cli, "install", pkg + "@latest"}, quiet...)
+	if len(steps) > 0 {
+		args = append(args, "--ignore-scripts") // the ones that matter follow
 	}
 	var held []string
 	n := 0
-	err = a.npmExec(ctx, r, node, args, func(l string) bool {
+	err = a.npmExec(ctx, r, node, args, root, func(l string) bool {
 		if m := reHeld.FindStringSubmatch(l); m != nil {
 			held = append(held, m[1])
 		}
@@ -428,6 +527,47 @@ func (a *App) npmInstall(ctx context.Context, r *tasks.Run, pkg, prefix string, 
 	if err != nil {
 		return err
 	}
+	if len(steps) > 0 {
+		// Only the set-up steps that the tool cannot do without. Others can fail
+		// and take the whole install with them: n8n's part for Kafka would be built
+		// from source for the newest Node.js, which takes long and needs a compiler.
+		r.Detail("Setting up")
+		setUp := func(names ...string) error {
+			args := append([]string{cli, "rebuild"}, append(names, quiet...)...)
+			if ver.Compare(v, "11.16.0") >= 0 {
+				args = append(args, "--allow-scripts="+strings.Join(names, ","))
+			}
+			return a.npmExec(ctx, r, node, args, root, nil)
+		}
+		if err := setUp(slices.Clone(steps)...); err != nil {
+			// npm does without a part that is optional when it cannot be built, for
+			// example because there is no compiler. The same goes here.
+			dir := filepath.Join(scan.GlobalModules(a.Sys, firstOf(prefix, scan.NpmPrefix(a.Sys))), filepath.FromSlash(pkg))
+			spare := optionalOf(dir)
+			if ctx.Err() != nil || !slices.ContainsFunc(steps, func(n string) bool { return spare[n] }) {
+				return err
+			}
+			for _, n := range steps {
+				if err := setUp(n); err != nil && (!spare[n] || ctx.Err() != nil) {
+					return err
+				} else if err != nil {
+					r.Line(n + " is left out, which " + pkg + " allows for")
+					if !root {
+						_ = os.RemoveAll(filepath.Join(dir, "node_modules", filepath.FromSlash(n)))
+					}
+				}
+			}
+		}
+	}
+	if a.Sys.Unix() && !root && sys.SamePath(firstOf(prefix, scan.NpmPrefix(a.Sys)), filepath.Join(a.Sys.Home, ".local")) {
+		cmd := ""
+		if t := catalog.Npm(pkg); t != nil {
+			cmd = t.Bin()
+		}
+		if err := a.onPath(r, cmd); err != nil {
+			return err
+		}
+	}
 	if len(held) > 0 {
 		slices.Sort(held)
 		held = slices.Compact(held)
@@ -438,17 +578,23 @@ func (a *App) npmInstall(ctx context.Context, r *tasks.Run, pkg, prefix string, 
 }
 
 // npmExec runs npm and turns its usual complaints into plain language.
-func (a *App) npmExec(ctx context.Context, r *tasks.Run, node string, args []string, watch func(string) bool) error {
+func (a *App) npmExec(ctx context.Context, r *tasks.Run, node string, args []string, root bool, watch func(string) bool) error {
 	var code, reason string
 	env := map[string]string{"NO_COLOR": "1", "PATH": filepath.Dir(node) + string(os.PathListSeparator) + a.Sys.Env("PATH")}
-	err := r.Exec(ctx, proc.Job{Exe: node, Args: args, Env: a.Sys.Environ(env), Dir: a.Sys.Home}, func(l string) bool {
+	see := func(l string) bool {
 		if c, ok := strings.CutPrefix(l, "npm error code "); ok {
 			code = strings.TrimSpace(c)
 		} else if m, ok := strings.CutPrefix(l, "npm error "); ok && reason == "" && !strings.HasPrefix(m, "errno") && !strings.HasPrefix(m, "syscall") && !strings.HasPrefix(m, "path") {
 			reason = strings.TrimSpace(m)
 		}
 		return watch != nil && watch(l)
-	})
+	}
+	var err error
+	if root {
+		err = a.asRoot(ctx, r, "This copy belongs to the system, which asks for your password", see, append([]string{"/usr/bin/env", "PATH=" + env["PATH"], node}, args...)...)
+	} else {
+		err = r.Exec(ctx, proc.Job{Exe: node, Args: args, Env: a.Sys.Environ(env), Dir: a.Sys.Home}, see)
+	}
 	if err == nil || ctx.Err() != nil {
 		return err
 	}
@@ -470,6 +616,17 @@ func (a *App) npmExec(ctx context.Context, r *tasks.Run, node string, args []str
 	return err
 }
 
+func (a *App) uvInstall(ctx context.Context, r *tasks.Run, m catalog.Method, more ...string) error {
+	args := append([]string{"tool", "install", m.Pkg}, more...)
+	if m.With != "" {
+		args = append(args, "--with", m.With)
+	}
+	if m.Python != "" {
+		args = append(args, "--python", m.Python)
+	}
+	return a.uvRun(ctx, r, args...)
+}
+
 func (a *App) uvRun(ctx context.Context, r *tasks.Run, args ...string) error {
 	uv := a.uv()
 	if uv == "" {
@@ -488,6 +645,9 @@ func (a *App) uvRun(ctx context.Context, r *tasks.Run, args ...string) error {
 		}
 		return false
 	})
+	if err == nil && a.Sys.Unix() && len(args) > 1 && args[1] == "install" {
+		return a.onPath(r, "")
+	}
 	if err == nil && len(args) > 1 && args[1] == "install" {
 		bin := filepath.Join(a.Sys.Home, ".local", "bin")
 		if !slices.ContainsFunc(a.Sys.PathDirs(), func(d string) bool { return sys.SamePath(d, bin) }) {
@@ -501,10 +661,21 @@ func (a *App) uvRun(ctx context.Context, r *tasks.Run, args ...string) error {
 }
 
 func (a *App) dockerInstall(ctx context.Context, r *tasks.Run, t *catalog.Tool, m catalog.Method) error {
+	if a.Sys.On("linux") {
+		if err := a.dockerEngine(ctx, r); err != nil {
+			return err
+		}
+	}
 	if !docker.Up(ctx) {
 		if a.dockerDesktop() == "" {
 			r.Step("Installing Docker Desktop")
-			if err := a.wingetRun(ctx, r, "Docker Desktop", "install", "--id", "Docker.DockerDesktop", "-e", "--source", "winget", "--accept-package-agreements", "--accept-source-agreements", "--silent", "--disable-interactivity"); err != nil {
+			get := func() error {
+				if a.Sys.Unix() {
+					return a.newDocker(ctx, r)
+				}
+				return a.wingetRun(ctx, r, "Docker Desktop", "install", "--id", "Docker.DockerDesktop", "-e", "--source", "winget", "--accept-package-agreements", "--accept-source-agreements", "--silent", "--disable-interactivity")
+			}
+			if err := get(); err != nil {
 				return fmt.Errorf("Docker Desktop could not be installed: %w", err)
 			}
 			a.Eng.Scan(a.ctx, "programs")
@@ -554,4 +725,19 @@ func (a *App) dockerInstall(ctx context.Context, r *tasks.Run, t *catalog.Tool, 
 		return dockerErr(err)
 	}
 	return nil
+}
+
+// distroSource has the sources that belong to a distribution of Linux.
+var distroSource = map[string]bool{"apt": true, "rpm": true, "pacman": true}
+
+// words puts a text into the words of the system it is shown on.
+func (a *App) words(s string) string { return catalog.Words(a.Sys.OS, s) }
+
+func firstOf(ss ...string) string {
+	for _, s := range ss {
+		if s != "" {
+			return s
+		}
+	}
+	return ""
 }
