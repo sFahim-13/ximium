@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"yapp/internal/sys"
+	"ximium/internal/sys"
 )
 
 // A scan asked for while another is under way has to wait for a fresh look.

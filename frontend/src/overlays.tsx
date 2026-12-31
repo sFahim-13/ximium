@@ -108,7 +108,7 @@ export function SettingsBox() {
   const d = drives.value
   const close = () => (settingsOpen.value = false)
   return (
-    <Dialog title="Settings" close={close} foot={<><span class="dim grow">Yapp {facts.version}</span><Button kind="main" onClick={close}>Done</Button></>}>
+    <Dialog title="Settings" close={close} foot={<><span class="dim grow">Ximium {facts.version}</span><Button kind="main" onClick={close}>Done</Button></>}>
       <Line label="GPU hold" about="Services and terminals started here run without the graphics card, and no model is loaded.">
         <Switch label="GPU hold" on={s.holdGpu} onChange={toggleHold} />
       </Line>

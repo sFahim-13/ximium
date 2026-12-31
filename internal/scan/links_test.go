@@ -10,7 +10,7 @@ import (
 	"slices"
 	"testing"
 
-	"yapp/internal/sys"
+	"ximium/internal/sys"
 )
 
 // People move their models to another drive and leave a link behind. Everything

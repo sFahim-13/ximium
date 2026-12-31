@@ -1,4 +1,4 @@
-// Yapp finds, runs and installs local AI tools on a Windows PC.
+// Ximium finds, runs and installs local AI tools on a Windows PC.
 package main
 
 import (
@@ -19,10 +19,10 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options/windows"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
-	"yapp/internal/app"
-	"yapp/internal/proc"
-	"yapp/internal/scan"
-	"yapp/internal/sys"
+	"ximium/internal/app"
+	"ximium/internal/proc"
+	"ximium/internal/scan"
+	"ximium/internal/sys"
 )
 
 //go:embed all:frontend/dist
@@ -57,9 +57,10 @@ func main() {
 			os.Exit(code)
 		}
 	}
-	// When Yapp is open already, that window may come to the front instead.
+	// When Ximium is open already, that window may come to the front instead.
 	syscall.NewLazyDLL("user32.dll").NewProc("AllowSetForegroundWindow").Call(0xffffffff)
 	s := sys.Current()
+	app.Adopt(s.DataDir, filepath.Join(s.Local, "Yapp")) // what it was called until version 1.0.6
 	a := app.New(s)
 	file := filepath.Join(s.DataDir, "window.json")
 	at := frame{W: 1240, H: 780}
@@ -84,7 +85,7 @@ func main() {
 	}
 	var ctx context.Context
 	err = wails.Run(&options.App{
-		Title: "Yapp", Width: at.W, Height: at.H, MinWidth: 820, MinHeight: 520, WindowStartState: state, BackgroundColour: back,
+		Title: "Ximium", Width: at.W, Height: at.H, MinWidth: 820, MinHeight: 520, WindowStartState: state, BackgroundColour: back,
 		AssetServer: &assetserver.Options{Assets: pages, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/icon/") {
 				a.ServeIcon(w, r)
@@ -123,7 +124,7 @@ func main() {
 		OnBeforeClose: func(c context.Context) bool {
 			if what := a.Unfinished(); what != "" {
 				// The toolkit's own question box has no say over its buttons.
-				if !ask("Yapp is still busy", what+"\n\nClose Yapp and stop it?") {
+				if !ask("Ximium is still busy", what+"\n\nClose Ximium and stop it?") {
 					return true
 				}
 			}
@@ -136,14 +137,14 @@ func main() {
 			return false
 		},
 		OnShutdown: func(context.Context) { a.Close() },
-		SingleInstanceLock: &options.SingleInstanceLock{UniqueId: "yapp-9e1b7c52", OnSecondInstanceLaunch: func(options.SecondInstanceData) {
+		SingleInstanceLock: &options.SingleInstanceLock{UniqueId: "ximium-9e1b7c52", OnSecondInstanceLaunch: func(options.SecondInstanceData) {
 			if ctx != nil {
 				runtime.WindowUnminimise(ctx)
 				runtime.WindowShow(ctx)
 			}
 		}},
 		Windows: &windows.Options{
-			Theme: theme, WebviewGpuIsDisabled: true, DisablePinchZoom: true, WebviewBrowserPath: os.Getenv("YAPP_WEBVIEW2"),
+			Theme: theme, WebviewGpuIsDisabled: true, DisablePinchZoom: true, WebviewBrowserPath: os.Getenv("XIMIUM_WEBVIEW2"),
 			WebviewUserDataPath: filepath.Join(s.DataDir, "WebView"),
 			CustomTheme: &windows.ThemeSettings{
 				LightModeTitleBar: light, LightModeTitleBarInactive: light, LightModeTitleText: lightText, LightModeTitleTextInactive: windows.RGB(0x8a, 0x8d, 0x93),
@@ -154,7 +155,7 @@ func main() {
 		},
 	})
 	if err != nil {
-		tell("Yapp could not start", err.Error())
+		tell("Ximium could not start", err.Error())
 		os.Exit(1)
 	}
 }

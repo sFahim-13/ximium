@@ -15,9 +15,9 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"yapp/internal/scan"
-	"yapp/internal/shell"
-	"yapp/internal/sys"
+	"ximium/internal/scan"
+	"ximium/internal/shell"
+	"ximium/internal/sys"
 )
 
 // inbox is a one-way pipe that one other program can write to.
@@ -55,7 +55,7 @@ func (b *inbox) giveUp() {
 	}
 }
 
-const pipePrefix = `\\.\pipe\yapp-`
+const pipePrefix = `\\.\pipe\ximium-`
 
 // openPipe opens a pipe for writing. Whoever made it learns nothing about, and
 // can do nothing with, the rights of this program.
@@ -71,7 +71,7 @@ func openPipe(name string) (*os.File, error) {
 	return os.NewFile(uintptr(h), name), nil
 }
 
-// readTables starts a second copy of Yapp with administrator rights that
+// readTables starts a second copy of Ximium with administrator rights that
 // reads the file tables and sends back the few paths of interest. Nothing it
 // finds is written to disk on the way.
 func (a *App) readTables(ctx context.Context) (scan.DriveScan, error) {
@@ -150,7 +150,7 @@ func DriveScanMain(pipe string) int {
 		_, err = c.Write(append(b, '\n'))
 		return err
 	}
-	go func() { // Yapp cannot end a program with more rights than its own
+	go func() { // Ximium cannot end a program with more rights than its own
 		for {
 			time.Sleep(700 * time.Millisecond)
 			if send(tableReply{}) != nil {

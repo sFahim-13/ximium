@@ -1,4 +1,4 @@
-// Package sys describes the machine Yapp is looking at: well-known folders,
+// Package sys describes the machine Ximium is looking at: well-known folders,
 // the current environment, the registry and the drives. Everything that scans
 // goes through it, so tests can point the scanner at a made-up machine.
 package sys
@@ -46,7 +46,7 @@ type System struct {
 	ProgramFiles   string
 	ProgramFiles86 string
 	SystemRoot     string
-	DataDir        string // where Yapp keeps its own files
+	DataDir        string // where Ximium keeps its own files
 	Reg            Registry
 	Drives         []Drive
 

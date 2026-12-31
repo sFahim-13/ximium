@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"yapp/internal/catalog"
-	"yapp/internal/proc"
-	"yapp/internal/scan"
+	"ximium/internal/catalog"
+	"ximium/internal/proc"
+	"ximium/internal/scan"
 )
 
 // State describes one running thing.
@@ -26,7 +26,7 @@ type State struct {
 	CPU    float64  `json:"cpu"`             // percent of the whole processor
 	Mem    uint64   `json:"mem"`
 	Since  int64    `json:"since,omitempty"`
-	Mine   bool     `json:"mine,omitempty"` // started by Yapp
+	Mine   bool     `json:"mine,omitempty"` // started by Ximium
 	Held   bool     `json:"held,omitempty"` // started without access to the GPU
 	Loaded []Loaded `json:"loaded,omitempty"`
 

@@ -14,12 +14,12 @@ import (
 	"strings"
 	"time"
 
-	"yapp/internal/live"
-	"yapp/internal/proc"
-	"yapp/internal/scan"
-	"yapp/internal/shell"
-	"yapp/internal/sys"
-	"yapp/internal/tasks"
+	"ximium/internal/live"
+	"ximium/internal/proc"
+	"ximium/internal/scan"
+	"ximium/internal/shell"
+	"ximium/internal/sys"
+	"ximium/internal/tasks"
 )
 
 // ollamaURL is where this PC's Ollama listens.
@@ -122,7 +122,7 @@ func (a *App) unload(model string) error {
 
 func (a *App) runModel(it *scan.Item) error {
 	if a.settings().HoldGPU {
-		return errors.New("GPU hold is on, so Yapp will not load a model. Turn it off at the bottom of the window first")
+		return errors.New("GPU hold is on, so Ximium will not load a model. Turn it off at the bottom of the window first")
 	}
 	ollama := a.ollamaExe()
 	if ollama == "" {

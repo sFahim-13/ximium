@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"yapp/internal/scan"
+	"ximium/internal/scan"
 )
 
 func (r *rig) searched() {

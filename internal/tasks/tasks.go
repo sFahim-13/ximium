@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"yapp/internal/proc"
+	"ximium/internal/proc"
 )
 
 // States of a task.
@@ -162,7 +162,7 @@ func (m *Manager) run(e *entry) {
 func safely(f func() error) (err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			err = fmt.Errorf("something went wrong inside Yapp: %v", r)
+			err = fmt.Errorf("something went wrong inside Ximium: %v", r)
 		}
 	}()
 	return f()

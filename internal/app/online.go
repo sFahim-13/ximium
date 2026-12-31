@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"yapp/internal/proc"
-	"yapp/internal/winget"
+	"ximium/internal/proc"
+	"ximium/internal/winget"
 )
 
 // Hit is something found online that can be installed.

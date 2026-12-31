@@ -13,8 +13,8 @@ import (
 	"strings"
 	"sync"
 
-	"yapp/internal/catalog"
-	"yapp/internal/sys"
+	"ximium/internal/catalog"
+	"ximium/internal/sys"
 )
 
 // each runs fn for 0..n-1 on a few goroutines.

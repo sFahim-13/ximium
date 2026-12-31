@@ -1,4 +1,4 @@
-// Package catalog is Yapp's knowledge of individual tools: how to recognise
+// Package catalog is Ximium's knowledge of individual tools: how to recognise
 // one that is installed, how to install it, and how to run it.
 package catalog
 
@@ -43,7 +43,7 @@ type Run struct {
 	Port   int               // where it listens unless told otherwise
 	Path   string            // page to open
 	Health string            // path that answers 200 when ready
-	Env    map[string]string // set when Yapp starts it
+	Env    map[string]string // set when Ximium starts it
 	CPU    []string          // extra arguments for GPU hold
 	NoUI   bool              // nothing useful to open in a browser
 	App    bool              // a window of its own; "open" launches it

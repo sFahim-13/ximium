@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"yapp/internal/catalog"
-	"yapp/internal/docker"
-	"yapp/internal/sys"
+	"ximium/internal/catalog"
+	"ximium/internal/docker"
+	"ximium/internal/sys"
 )
 
 // scanDocker lists containers and images. When Docker is not running the

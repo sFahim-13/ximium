@@ -101,7 +101,7 @@ func Fake(root string) *System {
 		ProgramFiles86: filepath.Join(root, "Program Files (x86)"),
 		SystemRoot:     filepath.Join(root, "Windows"),
 	}
-	s.DataDir = filepath.Join(s.Local, "Yapp")
+	s.DataDir = filepath.Join(s.Local, "Ximium")
 	s.Drives = []Drive{{Root: root, Label: "Windows", FS: "NTFS", Fixed: true, Total: 1 << 40, Free: 300 << 30}}
 	s.Reg = &fakeReg{root: root}
 	// Real programs stay reachable, but nothing else from this computer shows.
@@ -115,7 +115,7 @@ func Fake(root string) *System {
 		filepath.Join(s.Local, "Android", "Sdk", "platform-tools"),
 		os.Getenv("PATH"),
 	}, string(os.PathListSeparator))}
-	for _, k := range []string{"HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS", "LANG", "YAPP_FAKE_PACE", "OLLAMA_HOST"} {
+	for _, k := range []string{"HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS", "LANG", "XIMIUM_FAKE_PACE", "OLLAMA_HOST"} {
 		if v := os.Getenv(k); v != "" {
 			env[k] = v
 		}
@@ -124,8 +124,8 @@ func Fake(root string) *System {
 	return s
 }
 
-// Current is only meaningful on Windows; elsewhere YAPP_ROOT names a fake one.
-func Current() *System { return Fake(os.Getenv("YAPP_ROOT")) }
+// Current is only meaningful on Windows; elsewhere XIMIUM_ROOT names a fake one.
+func Current() *System { return Fake(os.Getenv("XIMIUM_ROOT")) }
 
 func (s *System) RefreshEnv()    {}
 func (s *System) RefreshDrives() {}

@@ -81,7 +81,7 @@ func (winReg) Values(h, path string, v int) map[string]any {
 	return out
 }
 
-// Current describes the PC Yapp is running on.
+// Current describes the PC Ximium is running on.
 func Current() *System {
 	s := &System{Windows: true, Reg: winReg{}}
 	folder := func(id *windows.KNOWNFOLDERID, fallback string) string {
@@ -97,14 +97,14 @@ func Current() *System {
 	s.ProgramFiles = folder(windows.FOLDERID_ProgramFiles, "ProgramFiles")
 	s.ProgramFiles86 = folder(windows.FOLDERID_ProgramFilesX86, "ProgramFiles(x86)")
 	s.SystemRoot = folder(windows.FOLDERID_Windows, "SystemRoot")
-	s.DataDir = filepath.Join(s.Local, "Yapp")
+	s.DataDir = filepath.Join(s.Local, "Ximium")
 	s.RefreshEnv()
 	s.RefreshDrives()
 	return s
 }
 
 // RefreshEnv re-reads the environment from the registry. Programs installed
-// while Yapp is open change PATH there, and a running process never sees that
+// while Ximium is open change PATH there, and a running process never sees that
 // on its own.
 func (s *System) RefreshEnv() {
 	m := map[string]string{}

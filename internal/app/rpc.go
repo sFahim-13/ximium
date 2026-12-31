@@ -10,12 +10,12 @@ import (
 	"strings"
 	"time"
 
-	"yapp/internal/catalog"
-	"yapp/internal/docker"
-	"yapp/internal/proc"
-	"yapp/internal/scan"
-	"yapp/internal/shell"
-	"yapp/internal/sys"
+	"ximium/internal/catalog"
+	"ximium/internal/docker"
+	"ximium/internal/proc"
+	"ximium/internal/scan"
+	"ximium/internal/shell"
+	"ximium/internal/sys"
 )
 
 // Boot is everything the window needs to draw itself the first time.
@@ -62,7 +62,7 @@ type params struct {
 func (a *App) Call(method, args string) (out any, err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			err = fmt.Errorf("something went wrong inside Yapp: %v", r)
+			err = fmt.Errorf("something went wrong inside Ximium: %v", r)
 			a.crash(fmt.Sprintf("%s: %v\n%s", method, r, debug.Stack()))
 		}
 	}()
@@ -92,13 +92,13 @@ func (a *App) Call(method, args string) (out any, err error) {
 	case "plan":
 		t := catalog.Get(p.Tool)
 		if t == nil {
-			return nil, errors.New("Yapp does not know that tool")
+			return nil, errors.New("Ximium does not know that tool")
 		}
 		return a.plan(t), nil
 	case "install":
 		t := catalog.Get(p.Tool)
 		if t == nil {
-			return nil, errors.New("Yapp does not know that tool")
+			return nil, errors.New("Ximium does not know that tool")
 		}
 		return a.install(t)
 	case "install.package":
@@ -234,7 +234,7 @@ func (a *App) crash(text string) {
 		return
 	}
 	defer f.Close()
-	fmt.Fprintf(f, "%s Yapp %s\n%s\n\n", time.Now().Format(time.RFC3339), Version, text)
+	fmt.Fprintf(f, "%s Ximium %s\n%s\n\n", time.Now().Format(time.RFC3339), Version, text)
 }
 
 func jobOf(s proc.Spec, args []string) proc.Job {

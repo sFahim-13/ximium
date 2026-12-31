@@ -8,9 +8,9 @@ import (
 	"sort"
 	"strings"
 
-	"yapp/internal/catalog"
-	"yapp/internal/sys"
-	"yapp/internal/ver"
+	"ximium/internal/catalog"
+	"ximium/internal/sys"
+	"ximium/internal/ver"
 )
 
 // scanRuntimes finds languages and tools that do not register themselves with

@@ -110,7 +110,7 @@ function Tabs({ list, on, set }: { list: Tab[]; on: string; set: (id: string) =>
 export function Strip() {
   const v = view.value
   if (v === 'install') return <ShopStrip />
-  if (v === 'activity') return <div class="strip"><p>Installs, updates and downloads since Yapp opened</p>{tasks.value.some((t) => t.ended) && <Link onClick={async () => { const l = await clearTasks(); if (l) tasks.value = l }}>Clear finished</Link>}</div>
+  if (v === 'activity') return <div class="strip"><p>Installs, updates and downloads since Ximium opened</p>{tasks.value.some((t) => t.ended) && <Link onClick={async () => { const l = await clearTasks(); if (l) tasks.value = l }}>Clear finished</Link>}</div>
   if (v === 'running') {
     const l = live.value
     const mem = [...Object.values(l.items), ...(l.others ?? [])].reduce((n, s) => n + s.mem, 0)
@@ -149,7 +149,7 @@ function ShopStrip() {
   )
 }
 
-/** Below the list of models: where Yapp looked for files on the drives. */
+/** Below the list of models: where Ximium looked for files on the drives. */
 export function DriveLine() {
   const d = drives.value
   if (view.value !== 'model') return null
@@ -191,7 +191,7 @@ export function Status() {
       <span class="grow" />
       {now && <button type="button" class="now" onClick={() => go('activity')}><span class="hot">{taskTitle(now)}{percent(now) && ' · ' + percent(now)}</span>{busy.length > 1 && <span class="dim">and {busy.length - 1} more</span>}</button>}
       <button type="button" class={'hold' + (hold ? ' on' : '')} role="switch" aria-checked={hold} onClick={toggleHold}
-        title={hold ? 'What Yapp starts runs without the graphics card, and it loads no models. Click to allow the graphics card.' : 'What Yapp starts may use the graphics card. Click to keep it free for other work.'}>
+        title={hold ? 'What Ximium starts runs without the graphics card, and it loads no models. Click to allow the graphics card.' : 'What Ximium starts may use the graphics card. Click to keep it free for other work.'}>
         <i />GPU hold {hold ? 'on' : 'off'}
       </button>
     </footer>

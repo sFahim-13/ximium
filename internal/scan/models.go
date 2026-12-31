@@ -11,9 +11,9 @@ import (
 	"strconv"
 	"strings"
 
-	"yapp/internal/catalog"
-	"yapp/internal/modelfile"
-	"yapp/internal/sys"
+	"ximium/internal/catalog"
+	"ximium/internal/modelfile"
+	"ximium/internal/sys"
 )
 
 func fileSize(p string) int64 {

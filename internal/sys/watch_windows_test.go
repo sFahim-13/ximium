@@ -9,7 +9,7 @@ import (
 )
 
 func TestWatchRegistry(t *testing.T) {
-	const path = `Software\YappTest`
+	const path = `Software\XimiumTest`
 	k, _, err := registry.CreateKey(registry.CURRENT_USER, path, registry.ALL_ACCESS)
 	if err != nil {
 		t.Fatal(err)

@@ -3,8 +3,8 @@ package live
 import (
 	"testing"
 
-	"yapp/internal/proc"
-	"yapp/internal/scan"
+	"ximium/internal/proc"
+	"ximium/internal/scan"
 )
 
 func item(id, kind, tool, source, path string, x map[string]string) scan.Item {

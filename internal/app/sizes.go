@@ -10,10 +10,10 @@ import (
 	"strings"
 	"time"
 
-	"yapp/internal/proc"
-	"yapp/internal/scan"
-	"yapp/internal/sys"
-	"yapp/internal/walk"
+	"ximium/internal/proc"
+	"ximium/internal/scan"
+	"ximium/internal/sys"
+	"ximium/internal/walk"
 )
 
 // Folder sizes and some version numbers take a while to work out, so they are

@@ -13,11 +13,11 @@ import (
 	"sync"
 	"time"
 
-	"yapp/internal/catalog"
-	"yapp/internal/proc"
-	"yapp/internal/scan"
-	"yapp/internal/ver"
-	"yapp/internal/winget"
+	"ximium/internal/catalog"
+	"ximium/internal/proc"
+	"ximium/internal/scan"
+	"ximium/internal/ver"
+	"ximium/internal/winget"
 )
 
 // Update is a newer version of an installed item.
@@ -71,7 +71,7 @@ func get(ctx context.Context, u, accept string) (*http.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "Yapp")
+	req.Header.Set("User-Agent", "Ximium")
 	if accept != "" {
 		req.Header.Set("Accept", accept)
 	}

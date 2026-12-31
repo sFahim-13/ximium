@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"yapp/internal/catalog"
-	"yapp/internal/sys"
-	"yapp/internal/walk"
+	"ximium/internal/catalog"
+	"ximium/internal/sys"
+	"ximium/internal/walk"
 )
 
 // DriveScan is the saved outcome of looking through the drives.

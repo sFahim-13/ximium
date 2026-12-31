@@ -14,16 +14,16 @@ import (
 	"testing"
 	"time"
 
-	"yapp/internal/fixture"
-	"yapp/internal/proc"
-	"yapp/internal/scan"
-	"yapp/internal/sys"
-	"yapp/internal/tasks"
+	"ximium/internal/fixture"
+	"ximium/internal/proc"
+	"ximium/internal/scan"
+	"ximium/internal/sys"
+	"ximium/internal/tasks"
 )
 
 func TestMain(m *testing.M) {
 	fixture.Act()
-	os.Setenv("YAPP_DOCKER", "/nowhere/docker.sock")
+	os.Setenv("XIMIUM_DOCKER", "/nowhere/docker.sock")
 	os.Exit(m.Run())
 }
 
@@ -409,7 +409,7 @@ func TestPull(t *testing.T) {
 }
 
 func TestCancel(t *testing.T) {
-	r := newRig(t, "YAPP_FAKE_PACE=1")
+	r := newRig(t, "XIMIUM_FAKE_PACE=1")
 	v := r.call("install", map[string]any{"tool": "jan"}).(tasks.Task)
 	r.waitFor("some progress", func() bool { return r.Tasks.List()[0].Progress > 0.05 })
 	if s := r.Tasks.List()[0].Step; !strings.HasPrefix(s, "Downloading Jan · ") || !strings.Contains(s, "MB") {
@@ -461,7 +461,7 @@ func TestBootAndSettings(t *testing.T) {
 	docs := filepath.Join(r.Sys.Home, "Documents")
 	_ = os.MkdirAll(docs, 0o755)
 	r.done(r.call("act", map[string]any{"id": r.byName("n8n", "npm").ID, "action": "backup"}))
-	if m, _ := filepath.Glob(filepath.Join(docs, "Yapp backups", "n8n *", "*.json")); len(m) != 3 {
+	if m, _ := filepath.Glob(filepath.Join(docs, "Ximium backups", "n8n *", "*.json")); len(m) != 3 {
 		t.Errorf("backup files: %v", m)
 	}
 	r.fails("open", map[string]any{"url": "file:///C:/Windows/System32/calc.exe"}, "not a web address")
@@ -469,7 +469,7 @@ func TestBootAndSettings(t *testing.T) {
 	r.fails("nonsense", nil, "unknown request")
 }
 
-// Installs made outside Yapp show up on their own.
+// Installs made outside Ximium show up on their own.
 func TestNoticesChanges(t *testing.T) {
 	r := newRig(t)
 	go r.watchLoop(r.ctx)

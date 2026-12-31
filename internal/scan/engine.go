@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"yapp/internal/sys"
+	"ximium/internal/sys"
 )
 
 // Item is one row in the list.

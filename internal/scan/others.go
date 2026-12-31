@@ -9,9 +9,9 @@ import (
 	"strconv"
 	"strings"
 
-	"yapp/internal/catalog"
-	"yapp/internal/sys"
-	"yapp/internal/ver"
+	"ximium/internal/catalog"
+	"ximium/internal/sys"
+	"ximium/internal/ver"
 )
 
 // scanOther covers the package managers with small, simple records.

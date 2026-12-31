@@ -7,12 +7,12 @@ import (
 	"slices"
 	"strings"
 
-	"yapp/internal/catalog"
-	"yapp/internal/scan"
+	"ximium/internal/catalog"
+	"ximium/internal/scan"
 )
 
 // Every tool keeps models in a place of its own, so the same file is often on
-// the PC more than once. Yapp says where; what to do about it is up to people.
+// the PC more than once. Ximium says where; what to do about it is up to people.
 type copyFile struct {
 	Prints map[string]fingerprint `json:"prints"` // by path, so that a file is read only once
 	Groups [][]string             `json:"groups"` // items that hold the same model

@@ -11,13 +11,13 @@ import (
 	"strings"
 	"time"
 
-	"yapp/internal/catalog"
-	"yapp/internal/docker"
-	"yapp/internal/proc"
-	"yapp/internal/scan"
-	"yapp/internal/shell"
-	"yapp/internal/sys"
-	"yapp/internal/tasks"
+	"ximium/internal/catalog"
+	"ximium/internal/docker"
+	"ximium/internal/proc"
+	"ximium/internal/scan"
+	"ximium/internal/shell"
+	"ximium/internal/sys"
+	"ximium/internal/tasks"
 )
 
 // act does one thing with one item. The window can only ask for things the
@@ -82,7 +82,7 @@ func (a *App) act(id, action, dir string) (any, error) {
 	case "uninstall", "delete":
 		return a.remove(&it)
 	}
-	return nil, errors.New("Yapp does not know that action")
+	return nil, errors.New("Ximium does not know that action")
 }
 
 func (a *App) launch(it *scan.Item) error {
@@ -237,7 +237,7 @@ func (a *App) update(it *scan.Item) (tasks.Task, error) {
 		}
 		run = tool("dotnet", "tool", "update", "--global", pkg)
 	default:
-		return tasks.Task{}, errors.New("Yapp cannot update this kind of install")
+		return tasks.Task{}, errors.New("Ximium cannot update this kind of install")
 	}
 	return a.task(it, "update", it.Name, func(ctx context.Context, r *tasks.Run) error {
 		return a.paused(r, it, true, func() error {
@@ -383,7 +383,7 @@ func (a *App) remove(it *scan.Item) (tasks.Task, error) {
 	case "huggingface", "venv":
 		dir := it.X["dir"]
 		if !a.safeToDelete(dir) {
-			return tasks.Task{}, errors.New("Yapp will not delete that folder")
+			return tasks.Task{}, errors.New("Ximium will not delete that folder")
 		}
 		return quick(func(context.Context) error { return recycle(dir) })
 	case "container":
@@ -394,7 +394,7 @@ func (a *App) remove(it *scan.Item) (tasks.Task, error) {
 	case "image":
 		return quick(func(ctx context.Context) error { return dockerErr2(docker.RemoveImage(ctx, it.X["image"])) })
 	default:
-		return tasks.Task{}, errors.New("Yapp cannot remove this kind of install")
+		return tasks.Task{}, errors.New("Ximium cannot remove this kind of install")
 	}
 	return a.task(it, "uninstall", it.Name, func(ctx context.Context, r *tasks.Run) error {
 		return a.paused(r, it, false, func() error {

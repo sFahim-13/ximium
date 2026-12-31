@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"yapp/internal/shell"
+	"ximium/internal/shell"
 )
 
 // ServeIcon answers /icon/<item id> with the program's own icon.

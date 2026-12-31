@@ -73,7 +73,7 @@ export async function updateAll() {
 }
 
 async function stop(id: string, name: string, mine?: boolean) {
-  if (!mine && !(await ask({ title: `Stop ${name}?`, text: 'It was not started by Yapp. Anything unsaved in it is lost.', ok: 'Stop' }))) return
+  if (!mine && !(await ask({ title: `Stop ${name}?`, text: 'It was not started by Ximium. Anything unsaved in it is lost.', ok: 'Stop' }))) return
   act(id, name, 'stop')
 }
 
@@ -185,7 +185,7 @@ export async function install(t: Tool) {
     return say(t.name + ' was not installed')(e as Error)
   }
   if (plan.stop) return tell({ kind: 'error', title: `${t.name} cannot be installed yet`, text: plan.stop })
-  if (plan.ask && !(await ask({ title: `Install ${t.name}?`, text: 'It needs something else first. Yapp will:', list: plan.steps.map((s) => sentence(s)), ok: 'Install' }))) return
+  if (plan.ask && !(await ask({ title: `Install ${t.name}?`, text: 'It needs something else first. Ximium will:', list: plan.steps.map((s) => sentence(s)), ok: 'Install' }))) return
   begin(call<Task>('install', { tool: t.id }), t.name + ' was not installed')
 }
 
@@ -230,7 +230,7 @@ export const hasOllama = () => [...byId.value.values()].some((i) => i.tool === '
 export async function pull(name: string, bytes = 0) {
   if (!hasOllama()) {
     const t = facts.tools.find((x) => x.id === 'ollama')
-    if (t && (await ask({ title: 'Install Ollama first?', text: 'It downloads and runs these models. Yapp keeps it away from the graphics card while GPU hold is on.', ok: 'Install Ollama' }))) install(t)
+    if (t && (await ask({ title: 'Install Ollama first?', text: 'It downloads and runs these models. Ximium keeps it away from the graphics card while GPU hold is on.', ok: 'Install Ollama' }))) install(t)
     return
   }
   if (bytes && fitOf(bytes) === 'no' && !(await ask({ title: `Download ${name}?`, text: `It needs about ${size(bytes * 1.1)} of memory, which is more than this PC can give it. It may not run at all.`, ok: 'Download anyway' }))) return
@@ -258,8 +258,8 @@ export const clearTasks = () => call<Task[] | null>('task.clear').catch(() => nu
 export function toggleHold() {
   const on = !settings.value.holdGpu
   save({ holdGpu: on })
-  tell(on ? { kind: 'ok', title: 'GPU hold is on', text: 'What Yapp starts from now on runs without the graphics card' }
-    : { kind: 'ok', title: 'GPU hold is off', text: 'What Yapp starts from now on may use the graphics card' })
+  tell(on ? { kind: 'ok', title: 'GPU hold is on', text: 'What Ximium starts from now on runs without the graphics card' }
+    : { kind: 'ok', title: 'GPU hold is off', text: 'What Ximium starts from now on may use the graphics card' })
 }
 
 export async function copy(text: string, what: string) {

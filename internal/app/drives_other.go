@@ -5,7 +5,7 @@ package app
 import (
 	"context"
 
-	"yapp/internal/scan"
+	"ximium/internal/scan"
 )
 
 func (a *App) readTables(ctx context.Context) (scan.DriveScan, error) {

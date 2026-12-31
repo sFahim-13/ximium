@@ -1,4 +1,4 @@
-// Package shell is the part of Yapp that touches the Windows desktop: opening
+// Package shell is the part of Ximium that touches the Windows desktop: opening
 // pages, folders and terminals, the Recycle Bin, and program icons.
 package shell
 

@@ -9,7 +9,7 @@ import (
 )
 
 func dial(ctx context.Context) (net.Conn, error) {
-	p := os.Getenv("YAPP_DOCKER")
+	p := os.Getenv("XIMIUM_DOCKER")
 	if p == "" {
 		p = "/var/run/docker.sock"
 	}

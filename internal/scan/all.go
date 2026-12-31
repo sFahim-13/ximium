@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"slices"
 
-	"yapp/internal/catalog"
-	"yapp/internal/sys"
+	"ximium/internal/catalog"
+	"ximium/internal/sys"
 )
 
 // All returns every source.

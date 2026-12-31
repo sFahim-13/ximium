@@ -12,15 +12,15 @@ import (
 	"strings"
 	"time"
 
-	"yapp/internal/catalog"
-	"yapp/internal/docker"
-	"yapp/internal/proc"
-	"yapp/internal/scan"
-	"yapp/internal/shell"
-	"yapp/internal/sys"
-	"yapp/internal/tasks"
-	"yapp/internal/ver"
-	"yapp/internal/winget"
+	"ximium/internal/catalog"
+	"ximium/internal/docker"
+	"ximium/internal/proc"
+	"ximium/internal/scan"
+	"ximium/internal/shell"
+	"ximium/internal/sys"
+	"ximium/internal/tasks"
+	"ximium/internal/ver"
+	"ximium/internal/winget"
 )
 
 // Names that reach a command line must look like names. Everything the window
@@ -183,7 +183,7 @@ func (a *App) install(t *catalog.Tool) (tasks.Task, error) {
 		case "docker":
 			err = a.dockerInstall(ctx, r, t, m)
 		default:
-			err = errors.New("Yapp cannot install this")
+			err = errors.New("Ximium cannot install this")
 		}
 		a.Sys.RefreshEnv()
 		a.Eng.Scan(a.ctx)
@@ -241,7 +241,7 @@ func (a *App) installPackage(via, name string) (tasks.Task, error) {
 	case "ollama":
 		return a.pull(name)
 	default:
-		return tasks.Task{}, errors.New("Yapp cannot install this")
+		return tasks.Task{}, errors.New("Ximium cannot install this")
 	}
 	return a.Tasks.Add(tasks.Spec{Kind: "install", Title: name, Lane: "install", Run: func(ctx context.Context, r *tasks.Run) error {
 		a.Sys.RefreshEnv()
@@ -297,7 +297,7 @@ func (a *App) needNode(ctx context.Context, r *tasks.Run, want string) error {
 	}
 	a.Sys.RefreshEnv()
 	if node = a.Sys.Which("node"); node == "" {
-		return errors.New("Node.js was installed but Windows does not find it yet. Restart Yapp and try again")
+		return errors.New("Node.js was installed but Windows does not find it yet. Restart Ximium and try again")
 	}
 	if v := a.nodeVersion(node); v != "" && want != "" && !ver.Satisfies(v, want) {
 		return fmt.Errorf("this needs Node.js %s, and %s is still first in line. Remove the older one and try again", plainRange(want), v)
@@ -315,7 +315,7 @@ func (a *App) needUV(ctx context.Context, r *tasks.Run) error {
 	}
 	a.Sys.RefreshEnv()
 	if a.uv() == "" {
-		return errors.New("uv was installed but Windows does not find it yet. Restart Yapp and try again")
+		return errors.New("uv was installed but Windows does not find it yet. Restart Ximium and try again")
 	}
 	return nil
 }

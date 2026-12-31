@@ -7,9 +7,9 @@ import (
 	"sync"
 	"time"
 
-	"yapp/internal/docker"
-	"yapp/internal/sys"
-	"yapp/internal/tasks"
+	"ximium/internal/docker"
+	"ximium/internal/sys"
+	"ximium/internal/tasks"
 )
 
 // watchTargets lists the places where installs leave a trace.

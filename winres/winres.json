@@ -7,7 +7,7 @@
   "RT_MANIFEST": {
     "#1": {
       "0409": {
-        "identity": { "name": "Yapp", "version": "1.0.0.0" },
+        "identity": { "name": "Ximium", "version": "1.0.0.0" },
         "description": "Finds, runs and installs local AI tools",
         "minimum-os": "win10",
         "execution-level": "as invoker",
@@ -32,12 +32,12 @@
         "fixed": { "file_version": "1.0.0.0", "product_version": "1.0.0.0" },
         "info": {
           "0409": {
-            "CompanyName": "Yapp",
-            "FileDescription": "Yapp",
+            "CompanyName": "Ximium",
+            "FileDescription": "Ximium",
             "FileVersion": "1.0.0",
-            "InternalName": "Yapp",
-            "OriginalFilename": "Yapp.exe",
-            "ProductName": "Yapp",
+            "InternalName": "Ximium",
+            "OriginalFilename": "Ximium.exe",
+            "ProductName": "Ximium",
             "ProductVersion": "1.0.0"
           }
         }

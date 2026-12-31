@@ -3,19 +3,19 @@ package app
 import (
 	"io"
 
-	"yapp/internal/ntfs"
-	"yapp/internal/scan"
-	"yapp/internal/walk"
+	"ximium/internal/ntfs"
+	"ximium/internal/scan"
+	"ximium/internal/walk"
 )
 
-// tableReply is what the copy of Yapp with administrator rights sends back.
+// tableReply is what the copy of Ximium with administrator rights sends back.
 type tableReply struct {
 	Scan  scan.DriveScan `json:"scan"`
 	Done  bool           `json:"done"`
 	Drive string         `json:"drive,omitempty"`
 }
 
-// readTable indexes one volume and picks out what Yapp lists.
+// readTable indexes one volume and picks out what Ximium lists.
 func readTable(r io.ReaderAt, root string, into *scan.DriveScan) error {
 	v, err := ntfs.Read(aligned{r}, nil)
 	if err != nil {

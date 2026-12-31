@@ -18,14 +18,14 @@ import (
 	"strings"
 	"time"
 
-	"yapp/internal/catalog"
-	"yapp/internal/docker"
-	"yapp/internal/live"
-	"yapp/internal/proc"
-	"yapp/internal/scan"
-	"yapp/internal/shell"
-	"yapp/internal/sys"
-	"yapp/internal/ver"
+	"ximium/internal/catalog"
+	"ximium/internal/docker"
+	"ximium/internal/live"
+	"ximium/internal/proc"
+	"ximium/internal/scan"
+	"ximium/internal/shell"
+	"ximium/internal/sys"
+	"ximium/internal/ver"
 )
 
 // pending is a service on its way up or down.
@@ -36,7 +36,7 @@ type pending struct {
 	held  bool
 }
 
-// started remembers what Yapp started, across restarts of Yapp.
+// started remembers what Ximium started, across restarts of Ximium.
 type started struct {
 	PID   int   `json:"pid"`
 	Start int64 `json:"start"`
@@ -201,7 +201,7 @@ var gpuOff = map[string]string{
 func (a *App) startSpec(it *scan.Item, hold bool) (proc.Spec, error) {
 	t := catalog.Get(it.Tool)
 	if t == nil || t.Run == nil {
-		return proc.Spec{}, errors.New("Yapp does not know how to start this")
+		return proc.Spec{}, errors.New("Ximium does not know how to start this")
 	}
 	env := map[string]string{}
 	for k, v := range t.Run.Env {
@@ -249,7 +249,7 @@ func (a *App) startSpec(it *scan.Item, hold bool) (proc.Spec, error) {
 	case "windows", "standalone":
 		s.Exe = it.X["exe"]
 	default:
-		return s, errors.New("Yapp cannot start this kind of install")
+		return s, errors.New("Ximium cannot start this kind of install")
 	}
 	if !sys.Exists(s.Exe) {
 		return s, fmt.Errorf("%s is missing; reinstalling %s may help", filepath.Base(s.Exe), it.Name)
@@ -759,5 +759,5 @@ func (a *App) quiet() (env []string, note string) {
 	set := maps.Clone(gpuOff)
 	// Linux only gets the variables that are named here.
 	set["WSLENV"] = strings.TrimPrefix(a.Sys.Env("WSLENV")+":CUDA_VISIBLE_DEVICES:HIP_VISIBLE_DEVICES", ":")
-	return a.Sys.Environ(set), "GPU hold is on in Yapp: what runs in this window does not see the graphics card."
+	return a.Sys.Environ(set), "GPU hold is on in Ximium: what runs in this window does not see the graphics card."
 }

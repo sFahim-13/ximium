@@ -11,9 +11,9 @@ import (
 	"sort"
 	"strings"
 
-	"yapp/internal/catalog"
-	"yapp/internal/sys"
-	"yapp/internal/ver"
+	"ximium/internal/catalog"
+	"ximium/internal/sys"
+	"ximium/internal/ver"
 )
 
 // scanCommands finds catalogue tools that were installed by a script or by

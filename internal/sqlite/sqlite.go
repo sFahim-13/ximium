@@ -1,7 +1,7 @@
 // Package sqlite reads rows out of a SQLite database file without writing to
 // it, locking it or needing the SQLite library. It understands ordinary rowid
 // tables, overflow pages and a write-ahead log left by a running program,
-// which is all Yapp needs to list n8n workflows while n8n is open.
+// which is all Ximium needs to list n8n workflows while n8n is open.
 package sqlite
 
 import (

@@ -207,7 +207,7 @@ function ItemDetail({ i }: { i: Item }) {
             <span class="path"><span>{settings.value.folder || facts.home}</span><Link onClick={pickFolder}>Change</Link></span>
           )],
         ]} />
-        {i.facts?.some((f) => f[0] === 'Build') && i.source === 'pip' && <p class="hint">A special build that PyPI does not have. Yapp leaves updating it to you.</p>}
+        {i.facts?.some((f) => f[0] === 'Build') && i.source === 'pip' && <p class="hint">A special build that PyPI does not have. Ximium leaves updating it to you.</p>}
         {tool?.note && i.kind === 'service' && !st && <p class="hint">{tool.note}</p>}
       </Section>
       {(st || i.can?.includes('start')) && i.kind === 'service' && i.source !== 'wsl' && <ServiceLog id={i.id} st={st} />}
@@ -280,7 +280,7 @@ function Workflows({ st }: { st?: State }) {
     call<Workflow[]>('workflows').then((w) => live && (setList(w ?? []), setErr('')), (e: Error) => live && setErr(e.message))
     return () => void (live = false)
   }, [on])
-  if (err) return <Section title="Workflows"><p class="hint">Yapp cannot list them: {err}.</p></Section>
+  if (err) return <Section title="Workflows"><p class="hint">Ximium cannot list them: {err}.</p></Section>
   if (!list?.length) return null
   const base = (st?.url ?? 'http://localhost:5678').replace(/\/$/, '')
   const shown = all ? list : list.slice(0, 5)
@@ -330,7 +330,7 @@ function ToolDetail({ t }: { t: Tool }) {
       {job && <Progress t={job} />}
       <Section>
         {m ? <Facts list={[['Installs with', methodName[m.via]], ['Package', m.pkg], ['On disk', m.disk && 'About ' + size(m.disk * 1024 * 1024)], ['Needs', m.via === 'npm' ? 'Node.js ' + range(m.node) : m.via === 'uv' ? 'uv, which brings Python along' : m.via === 'docker' ? 'Docker Desktop' : '']]} />
-          : <p class="hint">Yapp finds and runs it, but it has to be installed from its own site.</p>}
+          : <p class="hint">Ximium finds and runs it, but it has to be installed from its own site.</p>}
         {t.note && <p class="hint">{t.note}</p>}
       </Section>
     </>
@@ -472,7 +472,7 @@ function ThisPC() {
       {view.value !== 'running' && <Section title="Running" side={(on.length + others.length > 0) && <span class="dim">{size([...on.map((i) => l.items[i.id].mem), ...others.map((o) => o.mem)].reduce((a, b) => a + b, 0))}</span>}>
         {on.map((i) => <Runner key={i.id} id={i.id} name={i.name} icon={<ItemIcon item={i} />} st={l.items[i.id]} list={actionsFor(i)} />)}
         {others.map((o) => <Runner key={o.id} id={o.id} name={o.name} icon={o.tool || o.brand ? <BrandIcon brand={o.brand} name={o.name} /> : <SourceIcon source="windows" />} st={o} list={actionsForOther(o)} />)}
-        {!on.length && !others.length && <p class="hint">None of the tools Yapp knows is running.</p>}
+        {!on.length && !others.length && <p class="hint">None of the tools Ximium knows is running.</p>}
       </Section>}
       {idle.length > 0 && (
         <Section title="Ready to start">

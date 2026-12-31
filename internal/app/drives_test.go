@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"yapp/internal/scan"
-	"yapp/internal/sys"
+	"ximium/internal/scan"
+	"ximium/internal/sys"
 )
 
 // rawDisk behaves like a Windows volume opened for raw reads: every offset

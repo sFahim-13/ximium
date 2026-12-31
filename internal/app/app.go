@@ -15,13 +15,13 @@ import (
 	"sync/atomic"
 	"time"
 
-	"yapp/internal/catalog"
-	"yapp/internal/live"
-	"yapp/internal/proc"
-	"yapp/internal/scan"
-	"yapp/internal/shell"
-	"yapp/internal/sys"
-	"yapp/internal/tasks"
+	"ximium/internal/catalog"
+	"ximium/internal/live"
+	"ximium/internal/proc"
+	"ximium/internal/scan"
+	"ximium/internal/shell"
+	"ximium/internal/sys"
+	"ximium/internal/tasks"
 )
 
 // Version is set when building a release.
@@ -50,7 +50,7 @@ type Notice struct {
 	Item  string `json:"item,omitempty"`
 }
 
-// App is one running copy of Yapp.
+// App is one running copy of Ximium.
 type App struct {
 	Sys   *sys.System
 	Eng   *scan.Engine
@@ -160,7 +160,7 @@ func (a *App) Start(ctx context.Context) {
 }
 
 // daily searches the drives and looks for updates once a day, for as long as
-// Yapp is open.
+// Ximium is open.
 func (a *App) daily(ctx context.Context) {
 	for {
 		if d := scan.LoadDrives(a.Sys); a.settings().Drives {
@@ -213,7 +213,7 @@ func (a *App) settings() Settings {
 // Theme returns system, light or dark.
 func (a *App) Theme() string { return a.settings().Theme }
 
-// Unfinished describes the tasks that closing Yapp would cut short.
+// Unfinished describes the tasks that closing Ximium would cut short.
 func (a *App) Unfinished() string {
 	var out []string
 	for _, t := range a.Tasks.List() {
@@ -293,7 +293,7 @@ func sourceOf(it *scan.Item) []string {
 	return []string{"other"}
 }
 
-// GPU is a graphics card, as described in the registry. Yapp never talks to
+// GPU is a graphics card, as described in the registry. Ximium never talks to
 // the card itself.
 type GPU struct {
 	Name string `json:"name"`

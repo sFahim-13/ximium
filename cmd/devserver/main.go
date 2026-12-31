@@ -1,6 +1,6 @@
 //go:build !windows
 
-// Command devserver runs Yapp in an ordinary browser on a made-up PC, so the
+// Command devserver runs Ximium in an ordinary browser on a made-up PC, so the
 // whole app can be worked on without Windows.
 package main
 
@@ -16,15 +16,15 @@ import (
 	"path/filepath"
 	"sync"
 
-	"yapp/internal/app"
-	"yapp/internal/fixture"
-	"yapp/internal/sys"
+	"ximium/internal/app"
+	"ximium/internal/fixture"
+	"ximium/internal/sys"
 )
 
 func main() {
 	fixture.Act()
 	addr := flag.String("addr", "127.0.0.1:7420", "where to listen")
-	root := flag.String("root", "/tmp/yapp-pc", "folder of the made-up PC")
+	root := flag.String("root", "/tmp/ximium-pc", "folder of the made-up PC")
 	dist := flag.String("dist", "frontend/dist", "built pages")
 	pace := flag.String("pace", "1", "speed of the made-up installers; 0 is instant")
 	flag.Parse()
@@ -37,7 +37,7 @@ func main() {
 		log.Fatal(err)
 	}
 	defer fixture.Tidy(*root)
-	os.Setenv("YAPP_FAKE_PACE", *pace)
+	os.Setenv("XIMIUM_FAKE_PACE", *pace)
 	if os.Getenv("OLLAMA_HOST") == "" {
 		os.Setenv("OLLAMA_HOST", "127.0.0.1:11434")
 	}
@@ -95,6 +95,6 @@ func main() {
 	})
 	http.HandleFunc("GET /icon/", a.ServeIcon)
 	http.Handle("GET /", http.FileServer(http.Dir(*dist)))
-	log.Println("Yapp on http://" + *addr)
+	log.Println("Ximium on http://" + *addr)
 	log.Fatal(http.ListenAndServe(*addr, nil))
 }

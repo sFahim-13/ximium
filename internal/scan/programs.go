@@ -14,8 +14,8 @@ import (
 	"sync"
 	"time"
 
-	"yapp/internal/catalog"
-	"yapp/internal/sys"
+	"ximium/internal/catalog"
+	"ximium/internal/sys"
 )
 
 const uninstallKey = `SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall`
@@ -270,7 +270,7 @@ func listPrograms(_ context.Context, s *sys.System) ([]Item, error) {
 		if m := rePyBundle.FindStringSubmatch(e.name); m != nil && pys[majorMinor(m[1])] {
 			return nil // listed with its packages by the Python source
 		}
-		if strings.HasPrefix(e.name, "Yapp") && strings.EqualFold(e.key, "Yapp") {
+		if strings.HasPrefix(e.name, "Ximium") && strings.EqualFold(e.key, "Ximium") {
 			return nil // it cannot remove itself while it runs
 		}
 		it := Item{

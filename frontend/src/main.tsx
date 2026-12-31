@@ -23,12 +23,12 @@ function Empty() {
   if (v === 'updates') {
     if (q) return say('Nothing matches', `No update is called “${q}”.`)
     if (updates.value.busy) return say('Looking for updates', 'Asking npm, PyPI, winget and Ollama what is new.')
-    return updates.value.at ? say('Everything is up to date', `Checked ${ago(updates.value.at)}.`, 'Check again', checkUpdates) : say('Not checked yet', 'Yapp asks npm, PyPI, winget and Ollama what is new.', 'Check now', checkUpdates)
+    return updates.value.at ? say('Everything is up to date', `Checked ${ago(updates.value.at)}.`, 'Check again', checkUpdates) : say('Not checked yet', 'Ximium asks npm, PyPI, winget and Ollama what is new.', 'Check now', checkUpdates)
   }
   if (v === 'running') return q ? say('Nothing matches', `Nothing called “${q}” is running.`) : say('Nothing is running', 'Tools and servers show up here as soon as they start, whoever starts them.', 'Show services', () => go('service'))
   if (v === 'install') return say('Nothing found', 'Try another name.')
   const label = sections.find((s) => s.id === v)!.label.toLowerCase()
-  return say(`No ${v === 'all' ? 'items' : label} found`, v === 'model' ? 'Yapp looks in Ollama, LM Studio, the Hugging Face cache and on your drives.' : 'Yapp looks again whenever something is installed.', 'Install something', () => go('install'))
+  return say(`No ${v === 'all' ? 'items' : label} found`, v === 'model' ? 'Ximium looks in Ollama, LM Studio, the Hugging Face cache and on your drives.' : 'Ximium looks again whenever something is installed.', 'Install something', () => go('install'))
 }
 
 function App() {
@@ -41,9 +41,9 @@ function App() {
   }, [])
   useSignalEffect(() => {
     const t = tasks.value.filter((t) => t.state === 'running').length
-    document.title = t ? `Yapp (${t})` : 'Yapp'
+    document.title = t ? `Ximium (${t})` : 'Ximium'
   })
-  if (broken.value) return <div class="empty whole"><strong>Yapp could not start its engine</strong><p>{broken.value}</p><Button onClick={() => location.reload()}>Try again</Button></div>
+  if (broken.value) return <div class="empty whole"><strong>Ximium could not start its engine</strong><p>{broken.value}</p><Button onClick={() => location.reload()}>Try again</Button></div>
   if (!ready.value) return <div class="app"><div class="search" /></div>
   return (
     <div class={'app' + (chosen.value ? ' has' : '')}>

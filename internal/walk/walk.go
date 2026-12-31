@@ -1,4 +1,4 @@
-// Package walk goes through whole drives looking for the few files Yapp cares
+// Package walk goes through whole drives looking for the few files Ximium cares
 // about. It needs no special rights: many folders are read at once and the
 // ones that cannot hold anything of interest are never opened.
 package walk

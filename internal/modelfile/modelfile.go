@@ -49,7 +49,7 @@ func ReadFrom(r io.Reader, name string) (Info, error) {
 	if strings.HasSuffix(strings.ToLower(name), ".safetensors") {
 		return safetensors(br)
 	}
-	return Info{}, errors.New("not a model format Yapp reads")
+	return Info{}, errors.New("not a model format Ximium reads")
 }
 
 var fileTypes = map[uint64]string{

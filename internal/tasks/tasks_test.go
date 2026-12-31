@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"yapp/internal/proc"
+	"ximium/internal/proc"
 )
 
 func wait(t *testing.T, m *Manager, id string, states ...string) Task {

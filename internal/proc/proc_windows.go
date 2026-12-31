@@ -112,7 +112,7 @@ func Listeners() []Listener {
 	return out
 }
 
-// Start runs a program with no window that outlives Yapp.
+// Start runs a program with no window that outlives Ximium.
 func Start(s Spec) (int, error) {
 	log, err := openLog(s.Log)
 	if err != nil {
@@ -143,7 +143,7 @@ func Start(s Spec) (int, error) {
 }
 
 // Interrupt presses Ctrl+C in the console a program runs in. A process can
-// only do that to a console it belongs to, so a short-lived copy of Yapp does
+// only do that to a console it belongs to, so a short-lived copy of Ximium does
 // it (see InterruptMain).
 func Interrupt(pid int) error {
 	self, err := os.Executable()

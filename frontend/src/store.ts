@@ -82,7 +82,7 @@ export const menu = signal<{ x: number; y: number; items: MenuItem[]; right?: bo
 
 function readSorts() {
   try {
-    return JSON.parse(localStorage.getItem('yapp.sorts') ?? '{}')
+    return JSON.parse(localStorage.getItem('ximium.sorts') ?? localStorage.getItem('yapp.sorts') /* its first name */ ?? '{}')
   } catch {
     return {}
   }
@@ -289,7 +289,7 @@ export function sortBy(key: string, down: boolean) {
     ranked.value = false
     sorts.value = { ...sorts.value, [view.value]: next }
   })
-  localStorage.setItem('yapp.sorts', JSON.stringify(sorts.value))
+  localStorage.setItem('ximium.sorts', JSON.stringify(sorts.value))
 }
 
 const order = { running: 0, starting: 0, stopping: 1 }

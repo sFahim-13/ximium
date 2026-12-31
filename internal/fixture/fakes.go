@@ -107,7 +107,7 @@ func in(p ...string) string {
 
 // pace waits a moment when somebody is watching, and not at all in tests.
 func pace(ms int) {
-	if f, _ := strconv.ParseFloat(os.Getenv("YAPP_FAKE_PACE"), 64); f > 0 {
+	if f, _ := strconv.ParseFloat(os.Getenv("XIMIUM_FAKE_PACE"), 64); f > 0 {
 		time.Sleep(time.Duration(float64(ms)*f) * time.Millisecond)
 	}
 }

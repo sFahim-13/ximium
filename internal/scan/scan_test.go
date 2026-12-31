@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"yapp/internal/fixture"
-	"yapp/internal/sys"
+	"ximium/internal/fixture"
+	"ximium/internal/sys"
 )
 
 func machine(t *testing.T) *sys.System {

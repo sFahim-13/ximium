@@ -310,5 +310,5 @@ func bitmap(h uintptr) (*image.NRGBA, error) {
 	return img, nil
 }
 
-// IsAdmin reports whether Yapp itself has administrator rights.
+// IsAdmin reports whether Ximium itself has administrator rights.
 func IsAdmin() bool { return windows.GetCurrentProcessToken().IsElevated() }

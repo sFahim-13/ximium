@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"yapp/internal/catalog"
-	"yapp/internal/sys"
+	"ximium/internal/catalog"
+	"ximium/internal/sys"
 )
 
 type npmRoot struct {

@@ -1,4 +1,4 @@
-// Builds src/brands.ts from two open icon packs, keeping only what Yapp shows.
+// Builds src/brands.ts from two open icon packs, keeping only what Ximium shows.
 // usage: node scripts/brands.mjs <lobehub icons folder> <simple-icons folder>
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

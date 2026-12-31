@@ -12,11 +12,11 @@ import (
 	"strings"
 	"time"
 
-	"yapp/internal/live"
-	"yapp/internal/proc"
-	"yapp/internal/scan"
-	"yapp/internal/shell"
-	"yapp/internal/sys"
+	"ximium/internal/live"
+	"ximium/internal/proc"
+	"ximium/internal/scan"
+	"ximium/internal/shell"
+	"ximium/internal/sys"
 )
 
 // SelfTest looks at this PC the way the window would and writes down what it
@@ -36,7 +36,7 @@ func SelfTest(w io.Writer) int {
 	a := New(s)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	say("Yapp %s", Version)
+	say("Ximium %s", Version)
 	for _, d := range s.DriveList() {
 		say("drive %s %s fixed=%v %s free of %s", d.Root, d.FS, d.Fixed, bytesText(int64(d.Free)), bytesText(int64(d.Total)))
 	}
@@ -155,10 +155,10 @@ func SelfTest(w io.Writer) int {
 	return min(bad, 1)
 }
 
-// junction checks that Yapp sees through the links people leave behind when
+// junction checks that Ximium sees through the links people leave behind when
 // they move a folder to another drive. It works on a folder made for this.
 func junction(ctx context.Context, s *sys.System, check func(bool, string, ...any), say func(string, ...any)) {
-	tmp, err := os.MkdirTemp("", "yapp-check")
+	tmp, err := os.MkdirTemp("", "ximium-check")
 	if err != nil {
 		return
 	}
