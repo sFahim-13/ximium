@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -46,9 +48,15 @@ func LoadDrives(s *sys.System) (d DriveScan) {
 	return
 }
 
-// SaveDrives stores a drive scan for the "files" source to list.
+// SaveDrives stores a drive scan for the "files" source to list. What an
+// earlier one found on a drive that is unplugged now is kept until it is back.
 func SaveDrives(s *sys.System, d DriveScan) error {
 	d.Rules = driveRules
+	for _, h := range LoadDrives(s).Hits {
+		if !slices.ContainsFunc(s.DriveList(), func(v sys.Drive) bool { return sys.Under(h.Path, v.Root) }) {
+			d.Hits = append(d.Hits, h)
+		}
+	}
 	b, err := json.Marshal(d)
 	if err != nil {
 		return err
@@ -127,6 +135,7 @@ func scanFiles(_ context.Context, s *sys.System) ([]Item, error) {
 	}
 	var models []modelPath
 	var out []Item
+	var own []string // environments that do not lie in another one
 next:
 	for i, h := range hits {
 		if !keep[i] {
@@ -140,9 +149,7 @@ next:
 					continue next
 				}
 			}
-			if it, ok := venvItem(s, dir); ok {
-				out = append(out, it)
-			}
+			own = append(own, dir)
 		case base == "comfyui_version.py":
 			out = append(out, comfyItem(dir, h.When))
 		default:
@@ -154,39 +161,71 @@ next:
 			models = append(models, modelPath{h.Path, h.Size, h.When})
 		}
 	}
+	out = append(out, venvItems(s, own)...)
 	return append(out, modelItems(models, "file")...), nil
 }
 
-func venvItem(s *sys.System, dir string) (Item, bool) {
+// venvNote is what the packages of an environment add up to. Asking every one
+// of them takes seconds when Windows has not read them for a while, so the
+// answer is kept until a package comes or goes.
+type venvNote struct {
+	At    int64    `json:"at"` // when that last happened
+	N     int      `json:"n"`
+	Size  int64    `json:"size"`
+	Known []string `json:"known,omitempty"` // well-known ones among them
+}
+
+func venvItems(s *sys.System, dirs []string) []Item {
+	file := filepath.Join(s.DataDir, "environments.json")
+	had := map[string]venvNote{}
+	readJSON(file, &had)
+	notes := make([]venvNote, len(dirs))
+	items := make([][]Item, len(dirs))
+	each(len(dirs), func(i int) {
+		notes[i] = had[dirs[i]]
+		if it, ok := venvItem(s, dirs[i], &notes[i]); ok {
+			items[i] = []Item{it}
+		}
+	})
+	now := map[string]venvNote{}
+	for i, d := range dirs {
+		now[d] = notes[i]
+	}
+	if !reflect.DeepEqual(had, now) {
+		if b, err := json.Marshal(now); err == nil {
+			_ = WriteFile(file, b)
+		}
+	}
+	return slices.Concat(items...)
+}
+
+func venvItem(s *sys.System, dir string, note *venvNote) (Item, bool) {
 	py := filepath.Join(dir, "Scripts", "python.exe")
 	if !sys.Exists(py) {
 		return Item{}, false
 	}
 	it := Item{ID: "venv:" + short(dir), Kind: catalog.Runtime, Name: venvTitle(s, dir), Version: venvVersion(dir), Source: "venv", Path: dir,
 		When: modTime(filepath.Join(dir, "pyvenv.cfg")), Brand: "python", Tags: "venv virtual environment python"}
-	n := 0
-	var size int64
-	var notable []string
 	site := filepath.Join(dir, "Lib", "site-packages")
-	var infos []string
-	for _, d := range subdirs(site) {
-		if strings.HasSuffix(d, ".dist-info") {
-			infos = append(infos, d)
+	if at := modMilli(site); at == 0 || at != note.At {
+		*note = venvNote{At: at}
+		for _, d := range subdirs(site) {
+			if !strings.HasSuffix(d, ".dist-info") {
+				continue
+			}
 			pkg, _, _ := strings.Cut(strings.TrimSuffix(d, ".dist-info"), "-")
 			switch catalog.NormPip(pkg) {
 			case "torch", "tensorflow", "transformers", "diffusers", "langchain", "crewai", "openai", "anthropic", "fastapi", "django", "flask", "ollama", "vllm", "unsloth", "comfyui":
-				notable = append(notable, pkg)
+				note.Known = append(note.Known, pkg)
 			}
-			n++
+			note.N++
+			note.Size += recordSize(filepath.Join(site, d, "RECORD"))
 		}
 	}
-	for _, d := range infos {
-		size += recordSize(filepath.Join(site, d, "RECORD"))
-	}
-	it.Size = size
-	it.fact("Packages", strconv.Itoa(n))
-	it.fact("Includes", joinSome(notable, 6))
-	it.Tags += " " + strings.Join(notable, " ")
+	it.Size = note.Size
+	it.fact("Packages", strconv.Itoa(note.N))
+	it.fact("Includes", joinSome(note.Known, 6))
+	it.Tags += " " + strings.Join(note.Known, " ")
 	it.x("python", py)
 	it.x("dir", dir)
 	return it, true

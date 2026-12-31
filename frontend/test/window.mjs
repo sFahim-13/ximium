@@ -197,6 +197,44 @@ while (await p.locator('.row button:has-text("Stop")').count()) {
 }
 await until(async () => (await text('.empty strong')) === 'Nothing is running', 'everything can be stopped')
 
+// Long names in deep folders, with the paths of a real PC
+const q = await b.newPage({ viewport: { width: 1226, height: 743 } })
+q.on('pageerror', (e) => errs.push(e.message))
+const deep = 'C:\\Users\\dev\\Documents\\Work\\2026-12-14\\c-users-dev-documents', film = 'X:\\My Projects\\Film Studio'
+const align = '\\models\\align\\models--acme--Wav2Vec2-large-xlsr-hindi'
+const files = [
+  ['Wav2Vec2-large-xlsr-hindi', deep + '\\outputs\\Voice\\data' + align], ['Wav2Vec2-large-xlsr-hindi', deep + '\\work\\sandbox' + align],
+  ['Wav2Vec2-large-xlsr-hindi', film + '\\data' + align], ['Wav2Vec2-large-xlsr-hindi', film + ' - Second Version\\data' + align],
+  ['Mistral-7B-Instruct-v0.3-AWQ', film + '\\engines\\llm\\Mistral-7B-Instruct-v0.3-AWQ\\model.safetensors'], ['tiny', 'X:\\tiny.gguf'],
+  ['sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8', film + '\\models\\sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8\\encoder.onnx'],
+].map(([name, path]) => ({ id: path, kind: 'model', source: 'file', name, path, size: 1e9, facts: [['Parameters', '315M'], ['Quantisation', 'F32']] }))
+await q.addInitScript(() => { window.EventSource = class {} })
+await q.route('**/rpc/boot', async (r) => {
+  const a = await (await r.fetch()).json()
+  a.sources = [{ id: 'files', label: 'Files on your drives', ms: 9, at: 1, items: files }]
+  a.copies = [files.slice(0, 4).map((i) => i.id)]
+  await r.fulfill({ json: a })
+})
+await q.goto(process.argv[2] ?? 'http://127.0.0.1:7420/')
+await q.click('.rail button:has-text("Models")')
+/** The folder of every row as a person sees it; '' where there is no room for one. */
+const folders = () => q.$$eval('.row.item', (l) => l.map((r) => {
+  const box = r.querySelector('.dir')?.getBoundingClientRect()
+  if (!box?.width) return ''
+  return [...r.querySelectorAll('.dir > span')].filter((e) => { const x = e.getBoundingClientRect(); return x.top > box.top - 5 && x.top < box.top + 5 })
+    .map((e) => (box.width < 60 ? 'too narrow: ' : '') + (e.scrollWidth > e.clientWidth && getComputedStyle(e).textOverflow !== 'ellipsis' ? 'cut: ' : '') + e.textContent).join('')
+}))
+for (const width of [1226, 1040, 860]) {
+  await q.setViewportSize({ width, height: 743 })
+  await q.click('.tabs button:has-text("All"), .tabs .more:has-text("Copies")')
+  const all = await folders()
+  ok(!all.some((f) => /too narrow|cut/.test(f)), `folders have room or are left out in a window ${width} wide`, all)
+  await q.click('.tabs button:has-text("Copies")')
+  const four = await folders()
+  ok(new Set(four).size === 4 && four[1].endsWith('\\work\\sandbox') && four[3].endsWith('\\Film Studio - Second Version\\data'), 'and those of copies are different', four)
+}
+same(await q.$$eval('.row.item .cell:last-child', (l) => l.map((e) => e.textContent)), ['Drive C:', 'Drive C:', 'Drive X:', 'Drive X:'], 'files say which drive they are on')
+
 ok(errs.length === 0, 'no errors in the console', errs)
 await b.close()
 console.log(bad ? `${bad} failed` : 'all passed')

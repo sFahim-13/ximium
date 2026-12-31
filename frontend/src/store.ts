@@ -3,6 +3,7 @@
 import { batch, computed, effect, signal } from '@preact/signals'
 import { call, listen } from './api'
 import { collate, compareVersions, plural, size } from './format'
+import { apart, driveOf } from './paths'
 import { type Entry, entry, inName, score, scoreModel, scoreTool, split } from './search'
 import type {
   Boot, Drives, Gpu, Hit, Item, Kind, Live, Model, Notice, Other, Patch, Result, Settings, State, Task, Tool, Update, Updates, Via,
@@ -116,6 +117,14 @@ const twins = computed(() => {
 })
 export const copiesOf = (id: string): Item[] => twins.value.get(id) ?? []
 
+/** Where each copy lies, as far as the folders of the others are different. */
+const spots = computed(() => {
+  const m = new Map<string, string>()
+  for (const [id, others] of twins.value) m.set(id, apart([byId.value.get(id)!, ...others].map((i) => i.path ?? ''))[0])
+  return m
+})
+export const spotOf = (id: string) => spots.value.get(id) ?? ''
+
 /** What the models that are stored more than once take beyond one of each. */
 const spare = computed(() => {
   let n = 0
@@ -146,6 +155,9 @@ const names: Record<string, string> = {
   container: 'Container', image: 'Docker image', copies: 'Copies',
 }
 export const sourceName = (s: string) => names[s] ?? s
+
+/** The program a model belongs to, or its drive when it is only a file. */
+export const placeOf = (i: Item) => (i.source === 'file' && driveOf(i.path) ? 'Drive ' + driveOf(i.path) : sourceName(i.source))
 
 export const factOf = (i: Item, k: string) => i.facts?.find((f) => f[0] === k)?.[1] ?? ''
 
@@ -288,6 +300,7 @@ const rowName = (r: Row) => (r.t === 'item' ? r.item.name : r.t === 'other' ? r.
 const keys: Record<string, (r: Row) => string | number> = {
   version: (r) => (r.t === 'item' ? (r.item.version ?? '') : ''),
   source: (r) => (r.t === 'item' ? sourceName(r.item.source) : ''),
+  place: (r) => (r.t === 'item' ? placeOf(r.item) : ''),
   size: (r) => (r.t === 'item' ? r.item.size || '' : ''),
   when: (r) => (r.t === 'item' ? r.item.when || '' : ''),
   params: (r) => (r.t === 'item' ? params(r.item) || '' : ''),

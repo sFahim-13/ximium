@@ -95,6 +95,13 @@ func short(s string) string {
 	return hex.EncodeToString(h[:4])
 }
 
+func modMilli(path string) int64 {
+	if st, err := os.Stat(path); err == nil {
+		return st.ModTime().UnixMilli()
+	}
+	return 0
+}
+
 func modTime(path string) int64 {
 	if st, err := os.Stat(path); err == nil {
 		if t := st.ModTime().Unix(); t > 0 {

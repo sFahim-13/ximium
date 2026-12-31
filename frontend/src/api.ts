@@ -21,7 +21,7 @@ export async function call<T = void>(method: string, args: object = {}): Promise
   return (await res.json()) as T
 }
 
-const EVENTS = ['scan', 'live', 'task', 'updates', 'drives', 'settings', 'notice', 'patch']
+const EVENTS = ['scan', 'live', 'task', 'updates', 'drives', 'copies', 'settings', 'notice', 'patch']
 
 export function listen(got: (name: string, data: any) => void): void {
   const run = (window as any).runtime
@@ -32,6 +32,7 @@ export function listen(got: (name: string, data: any) => void): void {
   const es = new EventSource('/events')
   es.onmessage = (e) => {
     const m = JSON.parse(e.data)
+    if (!EVENTS.includes(m.name)) throw new Error('the app would not hear of ' + m.name)
     got(m.name, m.data)
   }
 }

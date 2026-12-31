@@ -204,11 +204,17 @@ main { grid-area: main; display: flex; flex-direction: column; min-width: 0; min
 .name .n { flex: 0 1 auto; min-width: 40px; display: flex; overflow: hidden; }
 .n .cut, .n .end { white-space: pre; }
 .n .end { flex: none; }
-.name .b { flex: 1 100 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--faint); font-size: 12px; margin-left: 4px; }
-.name .in { display: flex; }
-.name .in > * { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
-.name .in > i { flex: none; margin-right: 4px; font-style: normal; }
-.name .in > i + span { flex-shrink: 1000; min-width: 1em; }
+.name .b { flex: 1 100 0; min-width: 0; margin-left: 4px; container-type: inline-size; color: var(--faint); font-size: 12px; line-height: 18px; }
+.name .b > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.name .b > .in { display: flex; }
+.in > i { flex: none; margin-right: 4px; font-style: normal; }
+/* The start of a path gives way first. When only crumbs of it would be left, its
+   end wraps onto a line of its own, and the last line is the one that shows. */
+.in > .dir { flex: 1; min-width: 0; height: 18px; display: flex; flex-wrap: wrap; align-content: flex-end; overflow: hidden; }
+.dir > span { overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+.dir > .start { flex: 1 1 28px; max-width: max-content; }
+.dir > .end { flex: 0 1 auto; max-width: 100%; direction: rtl; }
+@container (max-width: 83px) { .name .b > span, .name .b > .in { display: none; } }
 .tight .name .b { display: none; }
 .name .twice { flex: none; color: var(--hot-text); font-size: 12px; margin-left: 2px; }
 .cell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--soft); }

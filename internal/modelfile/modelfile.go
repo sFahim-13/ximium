@@ -233,10 +233,6 @@ func safetensors(r *bufio.Reader) (Info, error) {
 	if _, err := io.ReadFull(r, b); err != nil {
 		return Info{}, err
 	}
-	var h map[string]struct {
-		Dtype string  `json:"dtype"`
-		Shape []int64 `json:"shape"`
-	}
 	var meta struct {
 		M map[string]any `json:"__metadata__"`
 	}
@@ -246,43 +242,23 @@ func safetensors(r *bufio.Reader) (Info, error) {
 		return Info{}, errors.New("safetensors: bad header")
 	}
 	delete(raw, "__metadata__")
-	h = make(map[string]struct {
-		Dtype string  `json:"dtype"`
-		Shape []int64 `json:"shape"`
-	}, len(raw))
+	h := make(map[string]tensor, len(raw))
 	in := Info{Format: "Safetensors"}
-	var total int64
-	types := map[string]int64{}
 	lora := false
 	for k, v := range raw {
 		t := h[k]
 		if json.Unmarshal(v, &t) != nil {
 			continue
 		}
-		c := int64(1)
-		for _, d := range t.Shape {
-			if d < 0 || d > 1<<40 {
-				c = 0
-				break
-			}
-			c *= d
-		}
-		total += c
-		types[t.Dtype] += c
+		h[k] = t
 		if strings.Contains(k, "lora_") || strings.Contains(k, ".lokr_") || strings.Contains(k, ".hada_") {
 			lora = true
 		}
 	}
-	if len(raw) == 0 {
+	if len(h) == 0 {
 		return in, errors.New("safetensors: no tensors")
 	}
-	best := int64(-1)
-	for d, c := range types {
-		if c > best {
-			best, in.Quant = c, d
-		}
-	}
-	in.Params = count(total)
+	in.Params, in.Quant = weigh(h)
 	if lora {
 		in.Kind, in.Params = "LoRA", ""
 	}
@@ -293,6 +269,92 @@ func safetensors(r *bufio.Reader) (Info, error) {
 	}
 	return in, nil
 }
+
+// tensor is one entry in the header of a safetensors file.
+type tensor struct {
+	Dtype string  `json:"dtype"`
+	Shape []int64 `json:"shape"`
+}
+
+func (t tensor) numbers() int64 {
+	c := int64(1)
+	for _, d := range t.Shape {
+		if d < 0 || d > 1<<40 {
+			return 0
+		}
+		c *= d
+	}
+	return c
+}
+
+func (t tensor) last() int64 {
+	if len(t.Shape) == 0 {
+		return 0
+	}
+	return t.Shape[len(t.Shape)-1]
+}
+
+// weigh counts the parameters of a model and names the type most of them have.
+// Models of 4 bits and less pack several weights into one number and keep
+// scales and the like next to them, which are no weights.
+func weigh(h map[string]tensor) (params, quant string) {
+	var total int64
+	types := map[string]int64{}
+	for k, t := range h {
+		n, typ := t.numbers(), dtypes[t.Dtype]
+		if typ == "" {
+			typ = t.Dtype
+		}
+		base, part := k, ""
+		if i := strings.LastIndexByte(k, '.'); i >= 0 {
+			base, part = k[:i], k[i+1:]
+		}
+		switch part {
+		case "qweight": // AWQ and GPTQ, as many bits to a weight as the zero points have
+			per := int64(8)
+			if z, s := h[base+".qzeros"].last(), h[base+".scales"].last(); z > 0 && s%z == 0 && s/z > 1 && s/z <= 16 {
+				per = s / z
+			}
+			typ = "AWQ"
+			if t.last() == h[base+".scales"].last() {
+				typ = "GPTQ"
+			}
+			n, typ = n*per, fmt.Sprintf("%s %d-bit", typ, 32/per)
+		case "weight_packed": // llm-compressor
+			n, typ = n*map[string]int64{"I32": 8, "I64": 16}[t.Dtype], "4-bit"
+			if t.Dtype == "U8" || t.Dtype == "I8" {
+				n = t.numbers() * 2
+			}
+		case "weight": // bitsandbytes
+			for _, q := range []string{"nf4", "fp4"} {
+				if _, ok := h[k+".quant_state.bitsandbytes__"+q]; ok {
+					n, typ = n*2, strings.ToUpper(q)
+				}
+			}
+		case "qzeros", "scales", "g_idx", "weight_scale", "weight_zero_point", "weight_g_idx", "weight_shape", "SCB", "weight_format",
+			"absmax", "quant_map", "nested_absmax", "nested_quant_map", "bitsandbytes__nf4", "bitsandbytes__fp4", "scale_weight", "scaled_fp8":
+			continue
+		default: // gpt-oss
+			if t.Dtype == "U8" && strings.HasSuffix(part, "blocks") {
+				n, typ = n*2, "MXFP4"
+			} else if t.Dtype == "U8" && strings.HasSuffix(part, "_scales") {
+				continue
+			}
+		}
+		total += n
+		types[typ] += n
+	}
+	best := int64(-1)
+	for d, c := range types {
+		if c > best || c == best && d < quant {
+			best, quant = c, d
+		}
+	}
+	return count(total), quant
+}
+
+// dtypes are the types that people know under another name.
+var dtypes = map[string]string{"F8_E4M3": "FP8", "F8_E5M2": "FP8", "I8": "INT8", "U8": "INT8", "I32": "INT32", "I64": "INT64"}
 
 func count(n int64) string {
 	switch {

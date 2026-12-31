@@ -73,6 +73,30 @@ func TestSafetensors(t *testing.T) {
 	}
 }
 
+// The shapes are those of real models with a single layer.
+func TestPacked(t *testing.T) {
+	type m = map[string]tensor
+	for name, c := range map[string]struct {
+		h             m
+		params, quant string
+	}{
+		"AWQ": {m{"model.embed_tokens.weight": {"F16", []int64{32768, 4096}}, "l.q_proj.qweight": {"I32", []int64{4096, 512}}, "l.q_proj.qzeros": {"I32", []int64{32, 512}},
+			"l.q_proj.scales": {"F16", []int64{32, 4096}}, "l.up_proj.qweight": {"I32", []int64{40960, 5120}}, "l.up_proj.qzeros": {"I32", []int64{320, 5120}}, "l.up_proj.scales": {"F16", []int64{320, 40960}}}, "1.8B", "AWQ 4-bit"},
+		"GPTQ":           {m{"l.q_proj.qweight": {"I32", []int64{1024, 4096}}, "l.q_proj.qzeros": {"I32", []int64{128, 1024}}, "l.q_proj.scales": {"F16", []int64{128, 4096}}, "l.q_proj.g_idx": {"I32", []int64{4096}}}, "16M", "GPTQ 8-bit"},
+		"no zero points": {m{"l.q_proj.qweight": {"I32", []int64{512, 4096}}, "l.q_proj.scales": {"F16", []int64{32, 4096}}}, "16M", "GPTQ 4-bit"},
+		"bitsandbytes": {m{"l.q_proj.weight": {"U8", []int64{8388608, 1}}, "l.q_proj.weight.absmax": {"F32", []int64{262144}}, "l.q_proj.weight.quant_map": {"F32", []int64{16}},
+			"l.q_proj.weight.quant_state.bitsandbytes__nf4": {"U8", []int64{85}}, "l.norm.weight": {"F16", []int64{4096}}}, "16M", "NF4"},
+		"llm-compressor": {m{"l.q_proj.weight_packed": {"I32", []int64{4096, 512}}, "l.q_proj.weight_scale": {"F16", []int64{4096, 32}}, "l.q_proj.weight_shape": {"I64", []int64{2}}}, "16M", "4-bit"},
+		"gpt-oss":        {m{"l.fc1_weight.blocks": {"U8", []int64{32, 5760, 90, 16}}, "l.fc1_weight.scales": {"U8", []int64{32, 5760, 90}}, "l.q_proj.weight": {"BF16", []int64{4096, 2880}}}, "542M", "MXFP4"},
+		"plain":          {m{"l.q_proj.weight": {"BF16", []int64{4096, 4096}}, "l.q_proj.bias": {"F32", []int64{4096}}}, "16M", "BF16"},
+		"FP8":            {m{"l.q_proj.weight": {"F8_E4M3", []int64{4096, 4096}}, "l.q_proj.scale_weight": {"F32", nil}, "scaled_fp8": {"F8_E4M3", []int64{2}}}, "16M", "FP8"},
+	} {
+		if p, q := weigh(c.h); p != c.params || q != c.quant {
+			t.Errorf("%s: %s %s, want %s %s", name, p, q, c.params, c.quant)
+		}
+	}
+}
+
 func TestNames(t *testing.T) {
 	for n, want := range map[string][2]string{
 		"Qwen3-8B-Q4_K_M.gguf":                 {"8B", "Q4_K_M"},

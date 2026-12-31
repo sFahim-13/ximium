@@ -7,9 +7,10 @@ import { Bar, Button, Dot, Marked, percent, Title } from './bits'
 import { ago, cpu, day, exactly, short, size, span } from './format'
 import { BrandIcon, Glyph, ItemIcon, SourceIcon } from './icons'
 import {
-  active, byId, choosable, context, copiesOf, factOf, facts, from, installed, menu, pick, picked, rows as allRows, type Row, sort, sortBy, sorted, sourceName, stateOf,
+  active, byId, choosable, context, copiesOf, factOf, facts, from, installed, menu, pick, picked, placeOf, rows as allRows, type Row, sort, sortBy, sorted, sourceName, spotOf, stateOf,
   taskFor, taskForTool, tasks, updateOf, updates, type View, view, words,
 } from './store'
+import { folderOf } from './paths'
 import type { Item, State, Task } from './types'
 
 type Thing = Extract<Row, { t: 'item' | 'other' }>
@@ -41,6 +42,7 @@ function Version({ i }: { i?: Item }) {
 const C = {
   version: { key: 'version', label: 'Version', w: 118, cell: (r) => <Version i={item(r)} /> },
   source: { key: 'source', label: 'From', w: 104, min: 560, cell: (r) => r.t === 'item' && sourceName(r.item.source) },
+  place: { key: 'place', label: 'Where', w: 92, cell: (r) => r.t === 'item' && placeOf(r.item) },
   size: { key: 'size', label: 'Size', w: 68, right: true, down: true, cell: (r) => size(item(r)?.size) },
   when: { key: 'when', label: 'Installed', w: 92, right: true, down: true, min: 640, cell: (r) => <span title={exactly(item(r)?.when)}>{day(item(r)?.when)}</span> },
   state: { key: 'state', label: 'State', w: 132, cell: (_, st) => <StateText st={st} port /> },
@@ -60,10 +62,10 @@ const usual: Col[] = [C.version, C.source, C.size, C.when]
 const columns: Partial<Record<View, Col[]>> = {
   running: [C.port, C.cpu, C.mem, C.since, C.quick],
   service: [C.state, { ...C.version, min: 800 }, { ...C.cpu, min: 560 }, C.mem, C.quick],
-  model: [C.params, C.quant, C.context, C.size, { ...C.source, w: 92, min: 0, label: 'Where' }],
+  model: [C.params, C.quant, C.context, C.size, C.place],
   updates: [{ ...C.version, label: 'Installed' }, C.latest, C.source, C.change],
 }
-const twice: Col[] = [C.size, { ...C.source, w: 92, min: 0, label: 'Where' }] // leaves room for the folders
+const twice: Col[] = [C.size, C.place] // leaves room for the folders
 const tabular = (v: View) => v !== 'install' && v !== 'activity'
 
 export function StateText({ st, port }: { st?: State; port?: boolean }) {
@@ -110,10 +112,10 @@ function heightOf(r: Row): number {
   }
 }
 
-/** The folder something lies in, cut in the middle: its end tells more than its start. */
-function Within({ path }: { path: string }) {
-  const [, start, end] = /^(.*?)((?:[\\/][^\\/]+){0,2})[\\/][^\\/]*$/.exec(path) ?? ['', path, '']
-  return <span class="b in"><i>in</i><span>{start}</span><span>{end}</span></span>
+/** A folder, cut in the middle when there is too little room: its end tells more than its start. */
+function Within({ dir }: { dir: string }) {
+  const [, start, end] = /^(.*?)((?:[\\/][^\\/]+){1,2})$/.exec(dir) ?? ['', '', dir]
+  return <span class="in"><i>in</i><span class="dir"><span class="start">{start}</span><span class="end"><bdi dir="ltr">{end}</bdi></span></span></span>
 }
 
 /** The quiet words after a name. */
@@ -132,7 +134,11 @@ function Name({ r, st }: { r: Thing; st?: State }) {
       {i ? <ItemIcon item={i} /> : o!.tool || o!.brand ? <BrandIcon brand={o!.brand} name={o!.name} /> : <SourceIcon source="windows" />}
       <Title text={(i ?? o!).name} />
       {i && copiesOf(i.id).length > 0 && <span class="twice" title={`This model is on the PC ${copiesOf(i.id).length + 1} times`}>{copiesOf(i.id).length + 1} copies</span>}
-      {i?.path && (i.source === 'file' || i.source === 'venv' || from.value === 'copies') ? <Within path={i.path} /> : <span class="b">{i ? about(i) : o!.path}</span>}
+      <span class="b">
+        {i?.path && from.value === 'copies' ? <Within dir={spotOf(i.id)} />
+          : i?.path && (i.source === 'file' || i.source === 'venv') ? <Within dir={folderOf(i.path)} />
+          : <span>{i ? about(i) : o!.path}</span>}
+      </span>
     </span>
   )
 }
