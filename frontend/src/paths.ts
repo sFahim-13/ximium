@@ -17,7 +17,7 @@ export function apart(paths: string[]): string[] {
   const tail = (a: string[], n: number) => a.slice(-n).join('/').toLowerCase()
   if (new Set(dirs.map((a) => tail(a, a.length))).size === 1) return paths.map(folderOf) // side by side
   let same = 0
-  while (dirs.every((a) => a.length > same + 1 && tail(a, same + 1) === tail(dirs[0], same + 1))) same++
+  while (dirs.every((a) => a.length > same + 2 && tail(a, same + 1) === tail(dirs[0], same + 1))) same++ // a drive alone says too little
   const own = dirs.map((a) => a.slice(0, a.length - same))
   return own.map((a, i) => {
     const s = paths[i].includes('\\') ? '\\' : '/'
