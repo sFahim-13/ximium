@@ -11,6 +11,15 @@ installs new tools with one click.
 
 ![The list of models, dark](docs/models-dark.png)
 
+## Manage it all in one place
+
+I was having trouble finding all the AI tools and models on my PC. Some came
+through npm, some through pip, and every app had its own folder for models.
+Sometimes I couldn't even remember if I had already downloaded a model. So I
+built Ximium to manage it all in one place.
+
+It is free and open source, and the setup is under 5 MB.
+
 ## What it does
 
 - **Finds everything, fast.** It reads files and the registry directly and never
