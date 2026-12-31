@@ -348,10 +348,14 @@ func numbered(files []modelPath) map[string]set {
 	return out
 }
 
+// How a part of a model is stored: decoder_model_merged_quantized.
+const pieceKind = `(_model|_merged|_with_past|[-_.](q\d\w*|quantized|fp16|fp32|bf16|f16|f32|int8|int4|uint8|bnb4))*`
+
 var (
 	// Names that say what a file is for, not which model it is.
 	rePlainModel = regexp.MustCompile(`(?i)^(model|pytorch_model|diffusion_pytorch_model|adapter_model|consolidated|weights)([-_.](q\d\w*|quantized|fp16|fp32|bf16|f16|f32|int8|int4|uint8|bnb4|ema|non_ema|\d+))*$`)
-	rePiece      = regexp.MustCompile(`(?i)^(unet|vae|encoder|decoder|text_encoder|transformer|vocoder)(_\d|_model|_merged)*$`)
+	rePiece      = regexp.MustCompile(`(?i)^(unet|vae|((text|vision|image|audio)_)?encoder|decoder|transformer|vocoder|embed_tokens|(text|vision|audio)_model)(_\d)?` + pieceKind + `$`)
+	rePieceKind  = regexp.MustCompile(`(?i)` + pieceKind + `$`)
 	reProjector  = regexp.MustCompile(`(?i)^mmproj([-_.](model|f16|f32|bf16|fp16|q8_0|q4_0))*$`)
 	reCommit     = regexp.MustCompile(`^[0-9a-f]{20,64}$`)
 )
@@ -369,7 +373,7 @@ func modelTitle(stem, dir string) string {
 		return first(folderTitle(dir), stem)
 	case low == "best" || low == "last" || low == "final" || low == "latest" || rePiece.MatchString(stem):
 		if t := folderTitle(dir); t != "" && !strings.HasSuffix(t, ")") {
-			return t + " (" + strings.ReplaceAll(low, "_", " ") + ")"
+			return t + " (" + strings.ReplaceAll(rePieceKind.ReplaceAllString(low, ""), "_", " ") + ")"
 		}
 	case strings.EqualFold(filepath.Base(dir), "whisper") && !strings.Contains(low, "whisper"):
 		return "Whisper " + stem

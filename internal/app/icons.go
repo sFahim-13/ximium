@@ -39,7 +39,7 @@ func (a *App) ServeIcon(w http.ResponseWriter, r *http.Request) {
 	}
 	b := v.([]byte)
 	if len(b) == 0 {
-		http.NotFound(w, r)
+		w.WriteHeader(http.StatusNoContent) // a program without a picture is no error
 		return
 	}
 	w.Header().Set("Cache-Control", "max-age=86400")

@@ -207,7 +207,7 @@ const files = [
   ['Wav2Vec2-large-xlsr-hindi', film + '\\data' + align], ['Wav2Vec2-large-xlsr-hindi', film + ' - Second Version\\data' + align],
   ['Mistral-7B-Instruct-v0.3-AWQ', film + '\\engines\\llm\\Mistral-7B-Instruct-v0.3-AWQ\\model.safetensors'], ['tiny', 'X:\\tiny.gguf'],
   ['sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8', film + '\\models\\sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8\\encoder.onnx'],
-].map(([name, path]) => ({ id: path, kind: 'model', source: 'file', name, path, size: 1e9, facts: [['Parameters', '315M'], ['Quantisation', 'F32']] }))
+].map(([name, path]) => ({ id: path, kind: 'model', source: 'file', name, path, size: 1e9, facts: [['Parameters', '315M'], ['Quantisation', 'F32']], can: ['reveal', 'delete'] }))
 await q.addInitScript(() => { window.EventSource = class {} })
 await q.route('**/rpc/boot', async (r) => {
   const a = await (await r.fetch()).json()
@@ -229,6 +229,17 @@ for (const width of [1226, 1040, 860]) {
   await q.click('.tabs button:has-text("All"), .tabs .more:has-text("Copies")')
   const all = await folders()
   ok(!all.some((f) => /too narrow|cut/.test(f)), `folders have room or are left out in a window ${width} wide`, all)
+  if (width === 1226) {
+    const names = await q.$$eval('.row.item .n', (l) => l.map((e) => e.textContent))
+    ok(all[names.indexOf('Mistral-7B-Instruct-v0.3-AWQ')].endsWith('\\engines\\llm'), 'a folder that only repeats the name is left out', all)
+    same(await q.$$eval('.row.item .n .cut', (l) => l.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.parentElement.textContent)), [], 'every name can be read in full')
+    const own = all.filter((_, i) => names[i].startsWith('Wav2Vec2'))
+    ok(own.length === 4 && own.every(Boolean) && new Set(own).size === 4, 'and copies say which is which among all models too', own)
+    await q.click('.row.item:has-text("Wav2Vec2")')
+    const [act, others] = await q.evaluate(() => [document.querySelector('.panel .rest'), document.querySelector('.panel .place')].map((e) => e.getBoundingClientRect().bottom))
+    ok(act < others && act < 700, 'what can be done with a copy comes before the other places', [act, others])
+    await q.keyboard.press('Escape') // a narrow window has no room for the panel and the folders
+  }
   await q.click('.tabs button:has-text("Copies")')
   const four = await folders()
   ok(new Set(four).size === 4 && four[1].endsWith('\\work\\sandbox') && four[3].endsWith('\\Film Studio - Second Version\\data'), 'and those of copies are different', four)

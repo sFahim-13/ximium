@@ -8,6 +8,18 @@ export const driveOf = (p = '') => /^[a-z]:/i.exec(p)?.[0].toUpperCase() ?? ''
 export const folderOf = (p: string) => p.replace(/[\\/][^\\/]*$/, '')
 
 /**
+ * Where to look for a thing: the folder it lies in, or the one above when that
+ * only repeats its name, as in "X:\Models\Tiny-7B\model.safetensors".
+ */
+export function homeOf(p: string, name: string): string {
+  const own = name.replace(/ \([^)]*\)$/, '').toLowerCase() // without "(decoder)"
+  const s = p.includes('\\') ? '\\' : '/'
+  const dirs = folderOf(p).split(/[\\/]/)
+  const at = dirs.map((d) => d.toLowerCase()).lastIndexOf(own)
+  return (at > 0 ? dirs.slice(0, at) : dirs).join(s)
+}
+
+/**
  * What tells the folders of several copies apart. Folders at the end that all
  * of them share are left out, and of the rest only as many are kept as it takes
  * to be different: "X:\…\Game\tools" and "X:\…\Film\tools".

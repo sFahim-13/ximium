@@ -10,7 +10,7 @@ import {
   active, byId, choosable, context, copiesOf, factOf, facts, from, installed, menu, pick, picked, placeOf, rows as allRows, type Row, sort, sortBy, sorted, sourceName, spotOf, stateOf,
   taskFor, taskForTool, tasks, updateOf, updates, type View, view, words,
 } from './store'
-import { folderOf } from './paths'
+import { homeOf } from './paths'
 import type { Item, State, Task } from './types'
 
 type Thing = Extract<Row, { t: 'item' | 'other' }>
@@ -18,6 +18,7 @@ type Thing = Extract<Row, { t: 'item' | 'other' }>
 interface Col {
   key: string
   label: string
+  title?: string // the label in full
   w: number
   right?: boolean
   down?: boolean // the first click sorts from high to low
@@ -50,9 +51,9 @@ const C = {
   cpu: { key: 'cpu', label: 'CPU', w: 52, right: true, down: true, cell: (_, st) => st && cpu(st.cpu) },
   mem: { key: 'mem', label: 'Memory', w: 72, right: true, down: true, cell: (_, st) => st && size(st.mem) },
   since: { key: 'since', label: 'Running for', w: 96, right: true, min: 620, cell: (_, st) => st?.since && span(Date.now() - st.since) },
-  params: { key: 'params', label: 'Parameters', w: 78, right: true, down: true, cell: (r) => item(r) && factOf(item(r)!, 'Parameters') },
-  quant: { key: 'quant', label: 'Quantisation', w: 86, min: 600, cell: (r) => item(r) && factOf(item(r)!, 'Quantisation') },
-  context: { key: 'context', label: 'Context', w: 58, right: true, down: true, min: 660, cell: (r) => { const n = item(r) ? context(item(r)!) : 0; return n ? Math.round(n / 1024) + 'K' : '' } },
+  params: { key: 'params', label: 'Params', title: 'Parameters', w: 56, right: true, down: true, cell: (r) => item(r) && factOf(item(r)!, 'Parameters') },
+  quant: { key: 'quant', label: 'Quant', title: 'Quantisation', w: 68, min: 560, cell: (r) => item(r) && factOf(item(r)!, 'Quantisation') },
+  context: { key: 'context', label: 'Context', w: 58, right: true, down: true, min: 840, cell: (r) => { const n = item(r) ? context(item(r)!) : 0; return n ? Math.round(n / 1024) + 'K' : '' } },
   latest: { key: 'latest', label: 'New version', w: 132, cell: (r) => <Latest r={r} /> },
   quick: { key: 'quick', label: '', w: 128, plain: true, cell: (r, st) => <Quick r={r} st={st} /> },
   change: { key: 'change', label: '', w: 104, plain: true, cell: (r) => r.t === 'item' && <Change i={r.item} /> },
@@ -128,15 +129,16 @@ function about(i: Item): string {
 function Name({ r, st }: { r: Thing; st?: State }) {
   const o = r.t === 'other' ? r.other : undefined
   const i = item(r)
+  const copies = i ? copiesOf(i.id).length : 0
+  const only = from.value === 'copies' // every row is a copy here, so only where they lie matters
   return (
     <span class="name">
       <Dot st={st} />
       {i ? <ItemIcon item={i} /> : o!.tool || o!.brand ? <BrandIcon brand={o!.brand} name={o!.name} /> : <SourceIcon source="windows" />}
       <Title text={(i ?? o!).name} />
-      {i && copiesOf(i.id).length > 0 && <span class="twice" title={`This model is on the PC ${copiesOf(i.id).length + 1} times`}>{copiesOf(i.id).length + 1} copies</span>}
+      {copies > 0 && !only && <span class="twice" title={`This model is on the PC ${copies + 1} times`}>{copies + 1} copies</span>}
       <span class="b">
-        {i?.path && from.value === 'copies' ? <Within dir={spotOf(i.id)} />
-          : i?.path && (i.source === 'file' || i.source === 'venv') ? <Within dir={folderOf(i.path)} />
+        {i?.path && (only || i.source === 'file' || i.source === 'venv') ? <Within dir={copies ? spotOf(i.id) : homeOf(i.path, i.name)} />
           : <span>{i ? about(i) : o!.path}</span>}
       </span>
     </span>
@@ -377,11 +379,11 @@ export function List() {
 function Header({ cols, template, width }: { cols: Col[]; template: string; width: number }) {
   const s = sort.value
   const on = sorted.value
-  const head = (key: string, label: string, right?: boolean, down?: boolean) => {
+  const head = (key: string, label: string, right?: boolean, down?: boolean, title?: string) => {
     const mine = on && s.key === key
     return (
       <span key={key} role="columnheader" aria-sort={mine ? (s.down ? 'descending' : 'ascending') : 'none'} class={(right ? 'right' : '') + (mine ? ' on' : '')}>
-        <button type="button" onClick={() => sortBy(key, !!down)}>
+        <button type="button" title={title} onClick={() => sortBy(key, !!down)}>
           {right && mine && <i class={'caret' + (s.down ? ' down' : '')} />}{label}{!right && mine && <i class={'caret' + (s.down ? ' down' : '')} />}
         </button>
       </span>
@@ -390,7 +392,7 @@ function Header({ cols, template, width }: { cols: Col[]; template: string; widt
   return (
     <div class="cols" role="row" style={{ gridTemplateColumns: template, width: width + 'px' }}>
       {head('name', 'Name')}
-      {cols.map((c) => (c.plain ? <span key={c.key} /> : head(c.key, c.label, c.right, c.down)))}
+      {cols.map((c) => (c.plain ? <span key={c.key} /> : head(c.key, c.label, c.right, c.down, c.title)))}
     </div>
   )
 }

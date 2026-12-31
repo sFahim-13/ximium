@@ -210,9 +210,9 @@ function ItemDetail({ i }: { i: Item }) {
         {i.facts?.some((f) => f[0] === 'Build') && i.source === 'pip' && <p class="hint">A special build that PyPI does not have. Yapp leaves updating it to you.</p>}
         {tool?.note && i.kind === 'service' && !st && <p class="hint">{tool.note}</p>}
       </Section>
-      <Copies list={copiesOf(i.id)} />
       {(st || i.can?.includes('start')) && i.kind === 'service' && i.source !== 'wsl' && <ServiceLog id={i.id} st={st} />}
       <MoreActions list={list} />
+      <Copies list={copiesOf(i.id)} />
     </>
   )
 }
