@@ -1,8 +1,10 @@
-<img src="docs/icon.png" width="64" alt="">
+<a href="https://ximworks.com/ximium"><img src="docs/icon.png" width="64" alt="Ximium"></a>
 
-# Ximium
+# Ximium by XIM
 
-[**ximworks.com/ximium**](https://ximworks.com/ximium)
+**All your AI tools. One small window.**
+
+[Website and live demo](https://ximworks.com/ximium) · [Download for Windows](../../releases/latest)
 
 Everything for AI work on a Windows PC in one window: services such as n8n and
 ComfyUI, coding agents, local models, packages, runtimes and programs. Ximium
@@ -99,6 +101,11 @@ NODE_PATH=$(npm root -g) node frontend/test/window.mjs   # needs Playwright
 | `internal/fixture`, `cmd/devserver` | The made-up PC for tests and development |
 | `frontend` | The window, written with Preact |
 | `build` | Build script, setup and icon |
+
+## Made by XIM
+
+Ximium is made by [XIM](https://ximworks.com). Try the demo with sample data in
+your browser at [ximworks.com/ximium](https://ximworks.com/ximium).
 
 ## Licence
 
