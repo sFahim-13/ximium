@@ -2,6 +2,8 @@
 
 # Ximium
 
+[**ximworks.com/ximium**](https://ximworks.com/ximium)
+
 Everything for AI work on a Windows PC in one window: services such as n8n and
 ComfyUI, coding agents, local models, packages, runtimes and programs. Ximium
 finds what is installed, starts and stops it, updates and removes it, and
