@@ -16,13 +16,13 @@ installs new tools with one click.
   the window opens, and changes show up by themselves.
 - **Services.** Start, stop and open n8n, Ollama, ComfyUI, Open WebUI, Docker
   containers and others, with their ports, logs and memory.
-- **Agents.** Claude Code, Codex, Gemini CLI, Cursor and others, with their
-  sign-in, MCP servers and skills.
+- **Agents.** Claude Code, Codex, Gemini CLI, Cursor and others, and the MCP
+  servers they use.
 - **Models.** Ollama, LM Studio, Hugging Face and loose model files on every
   drive, with parameters, quantisation and size. It also shows models that lie
   on the disk more than once.
-- **Packages.** npm, pnpm, bun, pip, uv, pipx, conda, cargo, go, dotnet, scoop, choco
-  and editor extensions.
+- **Packages.** npm, pnpm, bun, pip, uv, pipx, conda, cargo, go, dotnet, scoop,
+  choco and editor extensions.
 - **Installs with one click** from winget, npm, PyPI, Docker, Ollama and Hugging
   Face, and shows every command and its output.
 - **GPU hold.** On by default. Services and terminals started from Ximium do not
@@ -32,7 +32,8 @@ installs new tools with one click.
 
 ## Install
 
-Run `Ximium-setup.exe`. It installs for your user only and needs no
+Download `Ximium-setup.exe` from the [latest release](../../releases/latest) and
+run it. It installs for your user only and needs no
 administrator. Windows 10 or 11, 64 bit.
 
 The setup is not signed yet, so Windows may warn at the first start. Choose
@@ -54,7 +55,7 @@ The Windows program is built from Linux, macOS or WSL. You need Go 1.27, Node 22
 
 ```sh
 (cd frontend && npm ci)
-build/build.sh 1.1.0 out      # out/Ximium.exe and out/Ximium-setup.exe
+build/build.sh 1.1.1 out      # out/Ximium.exe and out/Ximium-setup.exe
 ```
 
 To work on the window without Windows, start it in a browser on a made-up PC:
@@ -90,7 +91,11 @@ NODE_PATH=$(npm root -g) node frontend/test/window.mjs   # needs Playwright
 
 ## Licence
 
-No licence has been chosen yet, so all rights are reserved.
+Copyright 2026 the Ximium authors. Ximium is free software under the
+[GNU General Public License 3](LICENSE): you may use, change and pass it on, and
+whoever passes on a changed version publishes its code under the same licence.
+The licences of the parts it is built from are in `licences.txt`, which the
+setup puts next to the program.
 
 Brand icons come from [Lobe Icons](https://github.com/lobehub/lobe-icons) (MIT)
 and [Simple Icons](https://simpleicons.org) (CC0). Product names and marks belong

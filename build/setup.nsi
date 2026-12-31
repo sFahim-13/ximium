@@ -27,7 +27,7 @@ VIAddVersionKey "FileDescription" "Ximium setup"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "CompanyName" "Ximium"
-VIAddVersionKey "LegalCopyright" ""
+VIAddVersionKey "LegalCopyright" "Copyright 2026 the Ximium authors, GPL 3"
 
 !define UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\Ximium"
 !define MUI_ICON "ximium.ico"
@@ -113,6 +113,7 @@ Section
     SetErrorLevel 2
     Quit
   ${EndIf}
+  File /oname=licences.txt "${LICENCES}"
   WriteUninstaller "$INSTDIR\uninstall.exe"
   CreateShortcut "$SMPROGRAMS\Ximium.lnk" "$INSTDIR\Ximium.exe" "" "$INSTDIR\Ximium.exe" 0 SW_SHOWNORMAL "" "Local AI tools on this PC"
 
@@ -154,6 +155,7 @@ Section Uninstall
   StrCpy $R1 "Ximium"
   Call un.Close
   Delete "$INSTDIR\Ximium.exe"
+  Delete "$INSTDIR\licences.txt"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\Ximium.lnk"

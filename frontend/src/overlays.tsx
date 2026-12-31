@@ -132,7 +132,7 @@ export function SettingsBox() {
       <Line label="Logs of services" about="What each service printed, one file each.">
         <Button small onClick={() => call('logs.folder')}>Show</Button>
       </Line>
-      <p class="hint">Icons by <Link onClick={() => openUrl('https://github.com/lobehub/lobe-icons')}>Lobe Icons</Link> and <Link onClick={() => openUrl('https://simpleicons.org')}>Simple Icons</Link>. Product names and marks belong to their owners.</p>
+      <p class="hint">Free software under the <Link onClick={() => openUrl('https://www.gnu.org/licenses/gpl-3.0.html')}>GPL 3</Link>. Icons by <Link onClick={() => openUrl('https://github.com/lobehub/lobe-icons')}>Lobe Icons</Link> and <Link onClick={() => openUrl('https://simpleicons.org')}>Simple Icons</Link>. Product names and marks belong to their owners.</p>
     </Dialog>
   )
 }
