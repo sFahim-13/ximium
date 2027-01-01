@@ -43,6 +43,8 @@ tell 'keystroke "," using command down'; sleep 1; shot settings
 tell 'key code 53'
 tell 'tell appearance preferences to set dark mode to true'; sleep 2; shot dark
 
+# One that fills a small screen would follow the Dock instead of keeping its size.
+tell 'set size of window 1 of process "Ximium" to {900, 600}'; sleep 1
 before=$(size)
 
 # A Mac that shuts down asks every app to quit, and stays on when one says no.

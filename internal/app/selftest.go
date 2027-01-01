@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -54,7 +55,8 @@ func SelfTest(w io.Writer) int {
 	}
 
 	ps, err := a.table.List()
-	check(err == nil && len(ps) > 3, "%d programs running (%v)", len(ps), err)
+	self := slices.ContainsFunc(ps, func(p proc.Proc) bool { return p.PID == os.Getpid() && p.Exe != "" })
+	check(err == nil && self, "%d programs running (%v)", len(ps), err)
 	named, args := 0, 0
 	for _, p := range ps {
 		if p.Exe != "" {

@@ -152,15 +152,21 @@ jobs:
     steps:
       - name: Get a screen
         run: |
+          again() { "$@" || { sleep 60; "$@"; }; } # their servers are sometimes away for a moment
           if command -v sudo > /dev/null; then as=sudo; else as=; fi
           if command -v apt-get > /dev/null; then
-            $as apt-get update -q && $as env DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends xvfb openbox xdotool imagemagick dbus procps ca-certificates curl
+            again $as apt-get update -q && again $as env DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends xvfb openbox xdotool imagemagick dbus procps ca-certificates curl
           elif command -v dnf > /dev/null; then
-            dnf install -yq xorg-x11-server-Xvfb openbox xdotool ImageMagick dbus-daemon procps-ng gawk
+            again dnf install -yq xorg-x11-server-Xvfb openbox xdotool ImageMagick dbus-daemon procps-ng gawk
           elif command -v zypper > /dev/null; then
-            zypper -nq install tar gzip xorg-x11-server-Xvfb openbox xdotool ImageMagick dbus-1-daemon procps gawk
+            # openSUSE's own servers are away now and then. A mirror has the same signed packages.
+            if ! curl -fsSLm 30 -o /dev/null http://download.opensuse.org/tumbleweed/repo/oss/repodata/repomd.xml; then
+              zypper -q modifyrepo --disable --all && zypper -q modifyrepo --enable repo-oss
+              sed -i s,http://download.opensuse.org/,https://mirror.us.leaseweb.net/opensuse/, /etc/zypp/repos.d/repo-oss.repo
+            fi
+            again zypper -nq install tar gzip xorg-x11-server-Xvfb openbox xdotool ImageMagick dbus-1-daemon procps gawk
           else
-            pacman -Syu --noconfirm --quiet gtk3 webkit2gtk-4.1 xorg-server-xvfb openbox xdotool imagemagick dbus procps-ng
+            again pacman -Syu --noconfirm --quiet gtk3 webkit2gtk-4.1 xorg-server-xvfb openbox xdotool imagemagick dbus procps-ng
           fi
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
